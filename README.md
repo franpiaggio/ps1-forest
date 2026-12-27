@@ -23,6 +23,10 @@ Switch on follow while the animal is visible to keep it in frame as you zoom or 
 
 Keep a photo to advance, or spend the roll's single retake. A blank shot costs nothing. At the end select any frame to download its PNG or save the contact sheet. The device stores the best score and graphics tier. Photos stay in memory until you leave the roll.
 
+### Look at the animation
+
+Add `?fauna` to the game URL. Pick an animal with 1–4, drag to orbit and use the wheel to zoom. Pause with Space or slow playback to a quarter of normal speed. The alert button simulates an approach.
+
 ## Run locally
 
 ```sh

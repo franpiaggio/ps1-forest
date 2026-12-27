@@ -67,6 +67,12 @@ async function start(mode){
     } catch(err){returnToMenu();failed(err);}
   }catch(err){failed(err);}
 }
+if(params.has('fauna')){
+  busy=true;art(false);overlay.hidden=true;
+  import('./study.js').then(({wildlifeStudy})=>wildlifeStudy()).catch(failed=>{
+    console.error(failed);menu();
+  });
+}
 for(const b of document.querySelectorAll('[data-mode]')) b.onclick=()=>start(b.dataset.mode);
 window.addEventListener('keydown', e=>{
   if(busy||document.querySelector('dialog[open]')||e.repeat||e.target!==document.body)return;
