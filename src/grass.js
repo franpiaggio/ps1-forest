@@ -132,6 +132,10 @@ function buildGrassMaterial(uniforms, opts) {
       float gScale = (0.63 + gH2.x * .72) * gEdgeFade * (0.57 + .68*variation);
 
       gScale *= uMeadowHeight;
+      // A worn approach leaves the small animals readable at eye level.
+      float path = smoothstep(.85,3.15,abs(gWorldXZ.x + .36*sin(gWorldXZ.y*1.5)));
+      float entry = smoothstep(-14.,-9.,gWorldXZ.y)*(1.-smoothstep(0.,4.,gWorldXZ.y));
+      gScale *= mix(1.,.49+.51*path,entry);
       if(uSite == 3.)gScale*=smoothstep(.72,.94,gH2.y);
       if(uSite == 1. || uSite == 3.) {
         float bank = creekDistance(gWorldXZ) - creekWidth(gWorldXZ.x);

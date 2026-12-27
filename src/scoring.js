@@ -4,18 +4,36 @@ import {terrainHeight,creekDistance,creekWidth} from './terrain.js';
 export const seasons=['verano','otono','invierno','primavera'];
 export const names={verano:'Summer',otono:'Autumn',invierno:'Winter',primavera:'Spring'};
 export const grade=n=>n>=880?'S':n>=720?'A':n>=520?'B':n>=300?'C':'D';
+const details={
+  verano:['Rippling creek','Cattails','Sunflowers'],
+  otono:['Mushroom patch','Fallen timber'],
+  invierno:['Northern lights','Hare tracks','Blue ice','Winter berries'],
+  primavera:['Butterfly','Lupines','Blossoms','Wildflowers'],
+};
+
+// Two different frames tell the story in either order. A single image
+// containing both is classified by its main subject, never counted twice.
+export function fieldPair(tags,season,previous,duplicate){
+  const detail=tags.find(t=>details[season]?.includes(t.label));
+  const portrait=tags.some(t=>t.label==='Wildlife portrait');
+  const role=portrait?'portrait':detail?'detail':null;
+  const paired=!!(role&&!duplicate&&previous?.season===season&&previous.role&&previous.role!==role);
+  if(paired)tags.push({label:'Season pair',pts:160});
+  return {role,paired,detail:detail?.label};
+}
+
 export function score(tags,seen,duplicate){
   let pts=0;
   // Reward a deliberate subject more than a wide shot packed with distant tags.
   const backgrounds=tags.filter(t=>['Mist','Treeline','Mixed woods','Understory'].includes(t.label)||t.label.endsWith(' grove'));
   for(const t of backgrounds)t.pts=Math.round(t.pts/Math.max(1,backgrounds.length));
   for(const t of tags){
-    t.seen=t.label!=='Composition' && seen.has(t.label);
+    t.seen=!['Composition','Season pair'].includes(t.label) && seen.has(t.label);
     t.pts=Math.round(t.pts*(t.seen ? .4 : 1)*(duplicate ? .55 : 1));
     pts+=t.pts;
   }
   pts=Math.min(1000,pts);
-  const discoveries=tags.filter(t=>t.label!=='Composition').sort((a,b)=>b.pts-a.pts);
+  const discoveries=tags.filter(t=>!['Composition','Season pair'].includes(t.label)).sort((a,b)=>b.pts-a.pts);
   const caption=discoveries[0]?.label||'Forest study';
   const fresh=discoveries.find(t=>!t.seen)?.label;
   return {ok:pts>0,pts,grade:grade(pts),tags,caption,fresh,duplicate};
@@ -83,13 +101,30 @@ export function meter({camera,world,templates,sunDir,woodland,renderDistance},se
   };
   if(woodland){
     const animal=woodland.subject;
-    if(animal && animal.active!==false && check(animal,Math.min(renderDistance*.81,24))){
-      mainX=v.x;best=Math.max(best,.98-Math.abs(v.y)*.35);
-      wildlife={position:animal.position.clone(),action:animal.action};
-      add(animal.label||'Stag',195);
+    const limit=Math.min(renderDistance*.81,24);
+    // Sample the moving poll and rump in addition to the body. A badly
+    // cropped animal can still be found, but not awarded a portrait.
+    const visible=anchor=>check({position:anchor,height:0},limit);
+    if(animal && animal.active!==false && check(animal,limit)){
+      const x=v.x,y=v.y;
+      const face=!animal.head||visible(animal.head);
+      const faceX=face?v.x:x, faceY=face?v.y:y;
+      const full=!animal.rump||visible(animal.rump);
       const frameHeight=eye.distanceTo(animal.position)*tan;
-      if(animal.action&&Math.abs(v.x)<.62&&Math.abs(v.y)<.58)add(animal.action,animal.action==='In stride'?75:215);
-      if(frameHeight<3.7*animal.height&&Math.abs(v.x)<.56&&Math.abs(v.y)<.55)add('Wildlife portrait',195);
+      const size=animal.height/frameHeight;
+      const centred=Math.abs(x)<.56&&Math.abs(y)<.55;
+      const fit=face&&full&&centred&&Math.abs(faceX)<.8&&Math.abs(faceY)<.77;
+      if(face&&size>.085){
+        mainX=x;
+        const quality=(fit ? .99:.68)-Math.abs(y)*.28-Math.max(0,.31-size)*.85;
+        best=quality;
+        const portrait=fit&&size>=.26;
+        const action=fit?animal.action:null;
+        wildlife={position:animal.position.clone(),action,portrait,label:animal.label||'Stag',size};
+        add(wildlife.label,Math.round(115+70*Math.min(1,size/.32)));
+        if(action)add(action,action==='In stride'?65:action==='Alert'?95:190);
+        if(portrait)add('Wildlife portrait',145);
+      }
     }
     if(woodland.butterflies?.some(b=>b.active && check(b,1.8/tan)&&Math.abs(v.x)<.49&&Math.abs(v.y)<.47)){
       mainX=v.x;best=Math.max(.86,best);add('Butterfly',285);
@@ -99,7 +134,7 @@ export function meter({camera,world,templates,sunDir,woodland,renderDistance},se
     for(const p of woodland.targets){
       if(!check(p,3.6/tan))continue;
       const fit=1-1.9*(v.x*v.x+v.y*v.y);
-      if(fit<.44||fit<=weight)continue;
+      if(fit<(wildlife ? .9:.53)||fit<=weight)continue;
       weight=fit;
       closest={x:v.x,label:p.label};
     }
@@ -115,7 +150,7 @@ export function meter({camera,world,templates,sunDir,woodland,renderDistance},se
   if((season==='verano'||season==='invierno')&&dir.y<-.08){
     const d=(.12-eye.y)/dir.y;
     const p=dir.clone().multiplyScalar(d).add(eye);
-    if(d>0 && creekDistance(p.x,p.z)<creekWidth(p.x) && check({position:p,height:0},renderDistance*.72)){
+    if(d>0 && (!wildlife || d<eye.distanceTo(wildlife.position)-.92) && creekDistance(p.x,p.z)<creekWidth(p.x) && check({position:p,height:0},renderDistance*.72)){
       add(season==='verano'?'Rippling creek':'Blue ice',180);
       best=Math.max(best,.7);
     }
@@ -159,5 +194,20 @@ export function meter({camera,world,templates,sunDir,woodland,renderDistance},se
     return a.pose.dir.dot(dir)>.992&&Math.abs(a.pose.fov-camera.fov)<5&&
       Math.hypot(a.pose.x-eye.x,a.pose.z-eye.z,a.pose.y-eye.y)<.92;
   });
-  return {...score(tags,seen,duplicate),pose};
+  // A close-up of the animal should not harvest the ground under it.
+  if(wildlife?.portrait){
+    for(let i=tags.length-1;i>=0;i--)if(details[season].includes(tags[i].label))tags.splice(i,1);
+  }
+  const pair=fieldPair(tags,season,album.at(-1),duplicate);
+  // Cap incidental tags as a group so a centred landscape doesn't score
+  // full marks simply because the generator packed the horizon with trees.
+  const incidental=tags.filter(t=>['Mixed woods','Treeline','Mist','Understory','Falling leaves',
+    'Snowfall','Petals','Backlight','Undergrowth','Ground level','Dead centre'].includes(t.label)
+    || t.label.endsWith(' grove'));
+  const budget=incidental.reduce((sum,t)=>sum+t.pts,0);
+  for(const t of incidental)t.pts=Math.round(t.pts*Math.min(1,210/budget));
+  const result=score(tags,seen,duplicate);
+  if(pair.role==='detail')result.caption=pair.detail;
+  else if(wildlife)result.caption=wildlife.label;
+  return {...result,...pair,pose};
 }

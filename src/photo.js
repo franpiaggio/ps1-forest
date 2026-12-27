@@ -40,6 +40,7 @@ function sceneChime() {
 
 
 const TOTAL=8;
+const lenses=[1,1.6,2.5,3.5];
 const nn=n=>String(n).padStart(2,'0');
 
 export function buildPhotoHunt(options){
@@ -47,7 +48,10 @@ export function buildPhotoHunt(options){
   const album=[],seen=new Set();
   let season=startSeason,retakes=1,phase='aim',pending=null;
   let wantsCapture=false,zoom=0,crouch=false,grid=false;
-  let time=0,last=0,nextMeter=0,nextHint=19,turned=false,tipUntil=6;
+  let time=0,last=0,nextMeter=0,nextHint=12,turned=false,tipUntil=6;
+  let following=false,lastSighting=0,restoreFollow=false;
+  const targetPoint=camera.position.clone();
+  const pairs=()=>album.filter(frame=>frame.paired).length;
   const root=document.createElement('div');
   document.body.append(root);
   root.className='hunt';
@@ -57,7 +61,7 @@ export function buildPhotoHunt(options){
       <span class="season"></span><span class="points"></span>
     </div>
     <div class="ph-vf"><i></i><i></i><i></i><i></i><div class="reticle"></div></div>
-    <div class="reading"></div><div class="tip"></div>
+    <button class="reading" title="Follow wildlife (F)" aria-pressed="false"></button><div class="tip"></div>
     <div class="tools">
       <button id="zoom" title="Change lens (Z)"></button>
       <button id="low" title="Toggle crouch (C)">Low</button>
@@ -78,21 +82,54 @@ export function buildPhotoHunt(options){
     $('.season').textContent=names[season];
     $('.points').textContent=total()+' pts';
     root.querySelectorAll('.frames i').forEach((el,i)=>el.className=i<album.length?'used':i===album.length?'current':'');
-    $('#zoom').textContent=['1×','1.6×','2.5×'][zoom];
+    $('#zoom').textContent=lenses[zoom]+'×';
     $('#grid').setAttribute('aria-pressed',grid);
     $('#low').setAttribute('aria-pressed',crouch);
     $('.ph-vf').classList.toggle('grid',grid);
   }
   paint();
-  message(mobile?'Drag to look · Tap the shutter':'WASD move · Space shoot · Z zoom · C crouch · G grid · Esc pause',6);
+  message(mobile?'Tap the animal name to follow · Drag to look':'WASD move · Space shoot · F follow · Z zoom · C crouch',5);
+  // Pointer clicks on the tools should not leave Space bound to a button.
+  for(const b of root.querySelectorAll('.tools button,.reading')){
+    b.addEventListener('pointerdown',e=>e.preventDefault());
+  }
   const lens=step=>{
     if(phase!=='aim')return;
-    zoom=(zoom+step+3)%3;paint();
+    zoom=(zoom+step+lenses.length)%lenses.length;paint();
   };
   const stance=()=>{crouch=!crouch;paint();};
   const guide=()=>{grid=!grid;paint();};
   $('#zoom').onclick=()=>lens(1);$('#low').onclick=stance;$('#grid').onclick=guide;
   const inspect=()=>meter(options,seen,album,season);
+  function follow(on){
+    if(on && (phase!=='aim'||options.paused()))return;
+    if(on && !inspect().pose?.wildlife){
+      message('Frame the animal first',1.7);
+      return;
+    }
+    following=on;
+    reading.setAttribute('aria-pressed',on);
+    $('.reticle').classList.toggle('tracking',on);
+    nextMeter=0;
+    lastSighting=time;
+  }
+  reading.onclick=()=>follow(!following);
+  function track(dt){
+    const a=options.woodland.subject;
+    if(!a.active||time-lastSighting>.43){follow(false);return;}
+    // Keep the body and head in frame. Use a damped angular correction,
+    // never a teleport, and keep the touch controller's yaw in sync.
+    targetPoint.copy(a.position);
+    targetPoint.y+=a.height;
+    targetPoint.lerp(a.head,.31).sub(camera.position);
+    const yaw=Math.atan2(-targetPoint.x,-targetPoint.z)-camera.rotation.y;
+    const pitch=Math.atan2(targetPoint.y,Math.hypot(targetPoint.x,targetPoint.z))-camera.rotation.x;
+    const blend=1-Math.exp(-(camera.aspect<1?12:9)*dt);
+    const nudge=n=>Math.max(-dt*1.9,Math.min(dt*1.9,n*blend));
+    const dy=nudge(Math.atan2(Math.sin(yaw),Math.cos(yaw))), dx=nudge(pitch);
+    if(options.nudge)options.nudge(dy,dx);
+    else camera.rotation.set(camera.rotation.x+dx,camera.rotation.y+dy,0,'YXZ');
+  }
   function shoot(){
     if(phase==='aim'&&!options.paused())wantsCapture=true;
   }
@@ -107,14 +144,15 @@ export function buildPhotoHunt(options){
     photo.width=renderer.domElement.width;photo.height=renderer.domElement.height;
     photo.className='photo';photo.getContext('2d').drawImage(renderer.domElement,0,0);
     pending={...result,photo,season};
-    phase='review';unlock();shutterSound();
+    restoreFollow=following&&!!result.pose.wildlife;
+    follow(false);phase='review';unlock();shutterSound();
     root.classList.add('covered');
     $('.flash').animate([{opacity:.55},{opacity:0}],{duration:180});
     review.hidden=false;
     review.innerHTML=`<div class="panel proof">
       <div class="print"></div>
       <div class="notes">
-        <div class="meta">${names[season]} · Frame ${nn(album.length+1)}</div>
+        <div class="meta">${names[season]} · Frame ${nn(album.length+1)}${result.paired?' · Pair complete':result.role?' · '+result.role:''}</div>
         <div class="result"><h2>${result.caption}</h2><b>${result.grade}</b></div>
         <div class="breakdown">${result.tags.map(t=>`<div class="${t.seen?'seen':''}"><span>${t.label}${t.seen?' ↻':''}</span> <b>+${t.pts}</b></div>`).join('')}</div>
         <div class="sum"><span>Frame score${result.pts===1000?' (max)':''}</span> <b>${result.pts} / 1000</b></div>
@@ -143,16 +181,19 @@ export function buildPhotoHunt(options){
     if(album.length===TOTAL){finish();return;}
     lock();
     if(keep&&album.length%2===0){
-      phase='turn';last=time;turned=false;
+      restoreFollow=false;phase='turn';last=time;turned=false;
       const next=seasons[(seasons.indexOf(season)+1)%4];
       turn.dataset.site=next;
       turn.innerHTML=`<div class="meta">${habitats[next].title} · ${nn(album.length+1)} – ${nn(album.length+2)}</div><h2>${names[next]}</h2>`;
       turn.hidden=false;
     } else {
       aim();
+      if(restoreFollow)follow(true);
+      restoreFollow=false;
       if(keep){
         const site=habitats[season];
-        message(seen.has(site.animal)?site.detail:site.hint,4.2);
+        const first=album.at(-1).role;
+        message(first==='portrait'?site.detail:first==='detail'?'Pair it with a '+site.animal.toLowerCase()+' portrait':site.hint,4.2);
       }
     }
   }
@@ -162,7 +203,7 @@ export function buildPhotoHunt(options){
     if(sum>best)save('best',sum);
     end.hidden=false;
     end.innerHTML=`<div class="panel sheet">
-      <div class="meta">${sum>best?'New best roll':'End of roll'} · ${seen.size} tags · ${grade(sum/TOTAL)} grade</div>
+      <div class="meta">${sum>best?'New best roll':'End of roll'} · ${pairs()}/4 pairs · ${grade(sum/TOTAL)} grade</div>
       <div class="result"><h2>Contact sheet</h2><b>${sum} pts</b></div>
       <div class="photos"></div>
       <small>Select a frame to save it</small>
@@ -186,7 +227,9 @@ export function buildPhotoHunt(options){
       if((e.code==='Space'||e.code==='Enter')&&e.target===document.body){e.preventDefault();decide(true);}
       return;
     }
-    if(phase!=='aim'||e.target.closest?.('.toolbar,.tools')&&e.code==='Space')return;
+    if(phase!=='aim'||e.target.closest?.('.toolbar,.tools,.reading')&&e.code==='Space')return;
+    if(e.code==='KeyF')follow(!following);
+    if(following&&e.code.startsWith('Arrow'))follow(false);
     if(e.code==='Space'||e.code==='Enter'&&e.target===document.body){e.preventDefault();shoot();}
     if(e.code==='KeyZ')lens(1);
     if(e.code==='KeyC')stance();
@@ -198,11 +241,20 @@ export function buildPhotoHunt(options){
   const canvas=renderer.domElement;
   canvas.addEventListener('pointerdown',e=>{
     if(!mobile && e.button===0 && document.pointerLockElement===canvas)shoot();
+    if(!mobile && e.button===2)follow(true);
+  },bind);
+  canvas.addEventListener('contextmenu',e=>e.preventDefault(),bind);
+  window.addEventListener('pointerup',e=>{if(e.button===2&&following)follow(false);},bind);
+  window.addEventListener('pointermove',e=>{
+    if(!following||phase!=='aim')return;
+    if(e.target.closest?.('.look')||(e.target===canvas&&(document.pointerLockElement||e.buttons===1))) {
+      if(Math.hypot(e.movementX,e.movementY)>2)follow(false);
+    }
   },bind);
   let wheelAt=-1;
   canvas.addEventListener('wheel',e=>{
     if(!options.paused()&&time-wheelAt>.16){
-      const next=Math.max(0,Math.min(2,zoom-Math.sign(e.deltaY)));
+      const next=Math.max(0,Math.min(lenses.length-1,zoom-Math.sign(e.deltaY)));
       lens(next-zoom);wheelAt=time;
     }
   },bind);
@@ -220,7 +272,7 @@ export function buildPhotoHunt(options){
     }
     if(phase!=='aim')return;
     const blend=1-Math.exp(-13*dt);
-    const target=Math.atan(Math.tan(Math.PI/5)/[1,1.6,2.5][zoom])*360/Math.PI;
+    const target=Math.atan(Math.tan(Math.PI/5)/lenses[zoom])*360/Math.PI;
     if(Math.abs(camera.fov-target)>.001){
       camera.fov+=(target-camera.fov)*blend;
       if(Math.abs(camera.fov-target)<.02)camera.fov=target;
@@ -229,6 +281,7 @@ export function buildPhotoHunt(options){
     height+=((crouch ? .96 : 0)-height)*blend;
     if(Math.abs(height-(crouch ? .96 : 0))<.001)height=crouch ? .96 : 0;
     camera.position.y-=height;
+    if(following)track(dt);
     if(time>=nextHint){
       nextHint=time+17;
       const suggestions=[
@@ -243,16 +296,26 @@ export function buildPhotoHunt(options){
   }
   function preview(){
     if(phase!=='aim'||time<nextMeter)return;
-    nextMeter=time+.24;
+    nextMeter=time+(following||zoom>=2 ? .075:.13);
     const result=inspect();
-    const label=!result.ok?'Find a subject':result.duplicate?'Similar frame':result.fresh?'✦ '+result.fresh:result.caption;
+    const animal=result.pose?.wildlife;
+    const alert=animal&&options.woodland.subject.warning;
+    if(animal)lastSighting=time;
+    const action=alert?(mobile?'Tap Low':'Crouch') : animal?.action || (animal?.portrait?'Portrait':'');
+    const focus=result.role==='detail'&&!following&&!alert;
+    const subject=focus?result.detail:animal?animal.label+(action?' · '+action:''):(result.detail||result.fresh||result.caption);
+    const label=!result.ok?'Find a subject':result.duplicate?'Similar frame':
+      result.paired?'✓ Pair +160 · '+(result.role==='portrait'?animal.label:result.detail):
+      (following?'◎ ':result.fresh?'✦ ':'')+subject;
     if(label!==reading.textContent)reading.textContent=label;
+    reading.disabled=!animal&&!following;
     reading.classList.toggle('gold',!!result.fresh&&!result.duplicate);
+    reading.classList.toggle('alert',!!alert);
   }
   function dispose(){controls.abort();root.remove();}
   return {update,preview,capture,dispose,get wantsCapture(){return wantsCapture;},
     get frozen(){return phase==='end'||phase==='review';},get finished(){return phase==='end';},
-    get aiming(){return phase==='aim';},get frames(){return album.length;}};
+    get aiming(){return phase==='aim';},get low(){return crouch;},get frames(){return album.length;}};
 }
 
 function saveSheet(album,sum){

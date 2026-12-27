@@ -35,8 +35,9 @@ export function buildMobilePlayer(camera) {
     if(e.pointerId!==stickId)return;
     const b=joystick.getBoundingClientRect();
     const x=e.clientX-b.left-b.width/2,y=e.clientY-b.top-b.height/2;
-    const r=Math.max(Math.hypot(x,y),b.width*.34);
-    move.x=x/r;move.y=-y/r;
+    const d=Math.hypot(x,y),r=Math.max(1,d);
+    const input=THREE.MathUtils.smoothstep(d,b.width*.055,b.width*.38);
+    move.x=input*x/r;move.y=-input*y/r;
     knob.style.transform='translate('+move.x*33+'%,'+(-move.y*33)+'%) scale(.94)';
     knob.style.left=(50+move.x*20)+'%';knob.style.top=(50-move.y*20)+'%';
   }
@@ -72,7 +73,7 @@ export function buildMobilePlayer(camera) {
   const right = new THREE.Vector3();
   const euler = new THREE.Euler(0, 0, 0, 'YXZ');
 
-  function update(dt, world) {
+  function update(dt, world, low=false) {
     // Look = drag heading + (optional) gyro offset.
     tickGyro(dt);
     const g = getGyro();
@@ -88,8 +89,9 @@ export function buildMobilePlayer(camera) {
     fwd.normalize();
     right.crossVectors(fwd, camera.up).normalize();
 
-    const targetVx = (fwd.x * move.y + right.x * move.x) * WALK_SPEED;
-    const targetVz = (fwd.z * move.y + right.z * move.x) * WALK_SPEED;
+    const speed=low?1.04:WALK_SPEED;
+    const targetVx = (fwd.x * move.y + right.x * move.x) * speed;
+    const targetVz = (fwd.z * move.y + right.z * move.x) * speed;
     const moving = (move.x * move.x + move.y * move.y) > 1e-4;
     const k = 1 - Math.exp(-(moving ? ACCEL : FRICTION) * dt);
     velocity.x += (targetVx - velocity.x) * k;
@@ -111,5 +113,10 @@ export function buildMobilePlayer(camera) {
     camera.position.set(0,terrainHeight(0,0)+EYE_HEIGHT,0);
     camera.rotation.set(pitch,0,0,'YXZ');
   }
-  return { update, dispose, setGyro, reset, arrive, isAuto:false };
+  function nudge(dy,dx){
+    yaw+=dy;
+    pitch=THREE.MathUtils.clamp(pitch+dx,-MAX_PITCH,MAX_PITCH);
+    camera.rotation.set(camera.rotation.x+dx,camera.rotation.y+dy,0,'YXZ');
+  }
+  return { update, dispose, setGyro, reset, arrive, nudge, isAuto:false };
 }

@@ -49,7 +49,7 @@ export function buildPlayer(camera, domElement, scene) {
   window.addEventListener('keydown', kdown);
   window.addEventListener('keyup', kup);
 
-  function update(dt, world) {
+  function update(dt, world, low=false) {
     // Arrow-key look runs whether or not the pointer is locked — lets you
     // peek before clicking, and gives mouse-less users full camera control.
     const yawInput   = (keys.has('ArrowLeft')  ? 1 : 0) - (keys.has('ArrowRight') ? 1 : 0);
@@ -68,13 +68,13 @@ export function buildPlayer(camera, domElement, scene) {
     // WASD only. Arrows don't translate (they look).
     const fwdIn   = (keys.has('KeyW') ? 1 : 0) - (keys.has('KeyS') ? 1 : 0);
     const rightIn = (keys.has('KeyD') ? 1 : 0) - (keys.has('KeyA') ? 1 : 0);
-    const sprintingNow = keys.has('ShiftLeft') || keys.has('ShiftRight');
+    const sprintingNow = !low && (keys.has('ShiftLeft') || keys.has('ShiftRight'));
 
     // Smoothly blend sprint factor so neither speed nor bob snap on key press.
     const sprintTarget = sprintingNow ? 1 : 0;
     sprintFactor += (sprintTarget - sprintFactor) * (1 - Math.exp(-SPRINT_BLEND * dt));
 
-    const moveSpeed = WALK_SPEED * (1 + sprintFactor * (SPRINT_MULT - 1)) / Math.max(1, Math.hypot(fwdIn,rightIn));
+    const moveSpeed = (low?1.04:WALK_SPEED) * (1 + sprintFactor * (SPRINT_MULT - 1)) / Math.max(1, Math.hypot(fwdIn,rightIn));
 
     camera.getWorldDirection(tmpForward);
     tmpForward.y = 0;
@@ -107,7 +107,7 @@ export function buildPlayer(camera, domElement, scene) {
     const bobFreq = BOB_FREQ * (1 + (SPRINT_FREQ_BOOST - 1) * sprintFactor);
     bobPhase += dt * bobFreq * Math.PI * 2 * speedNorm;
     camera.position.y = terrainHeight(camera.position.x, camera.position.z)
-                      + EYE_HEIGHT + Math.sin(bobPhase) * bobAmp * speedNorm;
+                      + EYE_HEIGHT + Math.sin(bobPhase) * bobAmp * speedNorm * (low ? .19:1)*camera.fov/72;
   }
 
   function dispose() {

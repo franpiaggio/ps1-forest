@@ -6,7 +6,7 @@ import { buildAnimal } from './wildlife.js';
 import { sculpt } from './sculpt.js';
 import { cover, groundCover } from './undergrowth.js';
 
-export function buildWoodland(scene, seed, distance, shadows){
+export function buildWoodland(scene, seed, distance){
   const mat=new THREE.MeshLambertMaterial({vertexColors:true,flatShading:true,emissive:0x191315});
   const animals=new Map(), patches=new Map();
   let site,season,animal,oldX,oldZ,roamer;
@@ -19,7 +19,7 @@ export function buildWoodland(scene, seed, distance, shadows){
     oldX=null;prints.length=0;jumping=false;
     if(animal)animal.root.visible=false;
     if(!animals.has(name)){
-      const model=buildAnimal(name,mat,shadows);
+      const model=buildAnimal(name,mat);
       scene.add(model.root);
       animals.set(name,model);
     }
@@ -27,6 +27,8 @@ export function buildWoodland(scene, seed, distance, shadows){
     roamer=buildRoamer(name,animal.root,hash);
     subject.active=false;
     subject.position=animal.root.position;
+    subject.head=animal.head;
+    subject.rump=animal.rump;
     subject.label=site.animal;
     subject.height={verano:1.19,otono:.57,invierno:.42,primavera:.81}[name];
     for(const p of patches.values())p.mesh.visible=false;
@@ -185,6 +187,7 @@ export function buildWoodland(scene, seed, distance, shadows){
     subject.action=null;
     subject.speed=motion.speed;
     subject.fleeing=motion.fleeing;
+    subject.warning=motion.warning;
     if(subject.active){
       if(!wasActive)motion.fresh=true;
       if(season==='invierno'){
@@ -199,7 +202,9 @@ export function buildWoodland(scene, seed, distance, shadows){
         }
         jumping=motion.air>0;
       }
-      if(animal.animate(time,motion))subject.action=site.behavior;
+      const feeding=animal.animate(time,motion);
+      if(motion.warning)subject.action='Alert';
+      else if(feeding)subject.action=site.behavior;
       else if(motion.fleeing)subject.action='On the run';
       else if(motion.air>.62)subject.action='Mid-hop';
       else if(motion.speed>.68)subject.action='In stride';
@@ -211,7 +216,7 @@ export function buildWoodland(scene, seed, distance, shadows){
       if(!subject.active)return;
       const p=camera.position,a=subject.position;
       const dx=p.x-a.x,dz=p.z-a.z,d=Math.hypot(dx,dz);
-      const limit=subject.height+.49;
+      const limit=subject.height+.57;
       if(d<limit&&d>.001){
         const eye=p.y-terrainHeight(p.x,p.z);
         p.x=a.x+dx*limit/d;p.z=a.z+dz*limit/d;

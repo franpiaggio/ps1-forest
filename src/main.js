@@ -166,7 +166,7 @@ export async function boot(preset,mode,session){
   // Sun is required by the godrays pass; pass it to the pipeline.
   const post = pipeline(renderer, scene, camera, preset, env.sun);
   activeCleanups.push(()=>post.composer.dispose());
-  const woodland=buildWoodland(scene,chosenSeed,preset.fogFar,preset.shadowsEnabled);
+  const woodland=buildWoodland(scene,chosenSeed,preset.fogFar);
   const dust = preset.dustCount ? buildDust(scene, { count: preset.dustCount }) : null;
 
   // ── Seasons ────────────────────────────────────────────────────────────────
@@ -236,7 +236,7 @@ export async function boot(preset,mode,session){
   // The new site has a different trailhead. Only move while the card covers
   // the screen in photo mode. Clear held movement and stale zoom/crouch.
   function arrive(name){
-    explorer.arrive?.({verano:-.135,otono:-.172,invierno:-.22,primavera:-.156}[name]);
+    explorer.arrive?.({verano:-.086,otono:-.241,invierno:-.417,primavera:-.207}[name]);
     camera.fov=72;
     camera.updateProjectionMatrix();
   }
@@ -328,10 +328,11 @@ export async function boot(preset,mode,session){
   bind(document,'visibilitychange',()=>{if(document.hidden)pause();});
   if(WALKS&&!MOBILE){
     bind(canvas,'pointerdown',e=>{
-      if(!ready||paused||hunt?.frozen||document.pointerLockElement)return;
+      if(!ready||paused||hunt?.frozen||document.pointerLockElement||e.button!==0)return;
       drag={x:e.clientX,y:e.clientY};
     });
     bind(window,'pointerup',()=>{drag=null;});
+    bind(window,'pointercancel',()=>{drag=null;});
     bind(canvas,'pointermove',e=>{
       if(!drag||document.pointerLockElement||paused)return;
       const angle=new THREE.Euler().setFromQuaternion(camera.quaternion,'YXZ');
@@ -350,7 +351,7 @@ export async function boot(preset,mode,session){
   }
   if(PHOTO){
     hunt=buildPhotoHunt({camera,renderer,world,templates,woodland,mobile:MOBILE,sunDir:env.sunDir,
-      startSeason:chosenSeason,renderDistance:preset.fogFar,onSeason:visit,
+      startSeason:chosenSeason,renderDistance:preset.fogFar,onSeason:visit,nudge:explorer.nudge,
       onExit:what=>returnToMenu(what==='again'),lock,unlock,paused:()=>paused||!ready});
     activeCleanups.push(()=>hunt.dispose());
   }
@@ -378,7 +379,7 @@ export async function boot(preset,mode,session){
     if(paused||hunt?.frozen||document.hidden)return;
     t+=dt;
     if(!hunt||hunt.aiming){
-      explorer.update(dt,world);
+      explorer.update(dt,world,hunt?.low);
       if(WALKS)woodland.avoid(camera);
     }
     hunt?.update(dt);

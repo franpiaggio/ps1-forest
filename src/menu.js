@@ -7,8 +7,8 @@ import { isRecordMode } from './recorder.js';
 export const $ = id => document.getElementById(id);
 export const mobile = isMobile();
 export const help = mobile
-  ? 'Drag to look · Left stick to move · Tap the shutter to shoot · Tap the lens to zoom'
-  : 'WASD move · Shift run · Mouse / arrows look · Space / click shoot · Z / wheel zoom · C crouch · G grid · Esc pause';
+  ? 'Drag to look · Left stick to move · Tap the shutter to shoot · Tap the lens to zoom · Tap an animal name to follow'
+  : 'WASD move · Shift run · Mouse / arrows look · Space / click shoot · Z / wheel zoom · F follow · C crouch · G grid · Esc pause';
 document.querySelector('.controls-help').textContent = help;
 const art = titleArt();
 const overlay=$('overlay'), loading=$('loading');
