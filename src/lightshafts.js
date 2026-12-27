@@ -44,7 +44,7 @@ export function buildSunShafts(scene, sunDir, {
 } = {}) {
   const tex = makeShaftTexture();
   const baseMat = new THREE.MeshBasicMaterial({
-    map: tex, color, transparent: true, opacity,
+    map: tex, color, transparent: true, forceSinglePass:true, opacity,
     blending: THREE.AdditiveBlending, depthWrite: false, fog: false, side: THREE.DoubleSide,
   });
   let baseOpacity = opacity;
@@ -82,6 +82,8 @@ export function buildSunShafts(scene, sunDir, {
       // Fade toward the cell edge so the re-snap happens while invisible (no pop).
       const rel = Math.hypot(ax - bcx, az - bcz);
       shafts[i].mat.opacity = baseOpacity * (1 - _smooth(BOX * 0.34, BOX * 0.5, rel));
+      shafts[i].a.visible=shafts[i].b.visible=shafts[i].mat.opacity>.002;
+      if(!shafts[i].a.visible) continue;
       place(shafts[i].a, nB, up, nA, _c);   // plane A (normal = nA)
       place(shafts[i].b, nA, up, nB, _c);   // plane B (normal = nB)
     }

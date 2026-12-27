@@ -19,7 +19,7 @@ export function buildWorld(scene, templates, { worldSeed = 1337, viewChunks = 4,
   // tree out to the chunk-load radius (~128 m), rendering ~10-30× more trees
   // than the fog ever shows. Culling at fog distance is the single biggest perf
   // win on modest hardware.
-  const renderDist2 = renderDistance * renderDistance;
+
   const pools = templates.map(tpl => {
     const branches = new THREE.InstancedMesh(tpl.branchGeom, tpl.branchMat, MAX_INSTANCES_PER_TEMPLATE);
     const leaves   = new THREE.InstancedMesh(tpl.leafGeom,   tpl.leafMat,   MAX_INSTANCES_PER_TEMPLATE);
@@ -47,9 +47,12 @@ export function buildWorld(scene, templates, { worldSeed = 1337, viewChunks = 4,
       scene.add(m);
     }
     applyWind(tpl.leafMat);
-    return { branches, leaves };
+    return { branches, leaves, slots:[], dirty:false };
   });
 
+  const indices=new Uint16Array(pools.length);
+  const lastView=new THREE.Matrix4();
+  let lastCounts=null;
   const activeChunks = new Map();
   const candidates = [];
   let lastCenterCX = Number.NaN, lastCenterCZ = Number.NaN;
@@ -59,7 +62,16 @@ export function buildWorld(scene, templates, { worldSeed = 1337, viewChunks = 4,
   function rebuildCandidates() {
     candidates.length = 0;
     for (const chunk of activeChunks.values()) {
-      for (const t of chunk.trees) candidates.push(t);
+      for (const t of chunk.trees) {
+        if(!t.matrix){
+          t.groundY=terrainHeight(t.x,t.z);
+          tmpPos.set(t.x,t.groundY,t.z);
+          tmpQuat.setFromAxisAngle(AXIS_Y,t.rotY);
+          tmpScale.setScalar(t.scale);
+          t.matrix=new THREE.Matrix4().compose(tmpPos,tmpQuat,tmpScale);
+        }
+        candidates.push(t);
+      }
     }
   }
 
@@ -80,7 +92,7 @@ export function buildWorld(scene, templates, { worldSeed = 1337, viewChunks = 4,
     rebuildCandidates();
   }
 
-  const tmpMatrix = new THREE.Matrix4();
+
   const tmpQuat = new THREE.Quaternion();
   const tmpPos = new THREE.Vector3();
   const tmpScale = new THREE.Vector3();
@@ -102,15 +114,19 @@ export function buildWorld(scene, templates, { worldSeed = 1337, viewChunks = 4,
     const cx = Math.floor(camera.position.x / CHUNK_SIZE);
     const cz = Math.floor(camera.position.z / CHUNK_SIZE);
     if (cx !== lastCenterCX || cz !== lastCenterCZ) {
+      lastCounts=null;
       updateActive(cx, cz);
       lastCenterCX = cx;
       lastCenterCZ = cz;
     }
 
+    camera.updateMatrixWorld();
     projView.multiplyMatrices(camera.projectionMatrix, camera.matrixWorldInverse);
+    if(lastCounts && lastView.equals(projView))return lastCounts;
+    lastView.copy(projView);
     frustum.setFromProjectionMatrix(projView);
 
-    const writeIdx = new Array(pools.length).fill(0);
+    const writeIdx = indices.fill(0);
     const camX = camera.position.x, camZ = camera.position.z;
     let totalInRange = 0;
 
@@ -131,7 +147,7 @@ export function buildWorld(scene, templates, { worldSeed = 1337, viewChunks = 4,
       // Cull sphere must sit at the tree's ACTUAL height on the terrain — using a
       // flat y=h*0.5 put small props (bushes) at the wrong height on the relief,
       // so their tiny sphere missed the frustum and they vanished up close.
-      const groundY = terrainHeight(t.x, t.z);
+      const groundY = t.groundY;
       sphere.center.set(t.x, groundY + h * 0.5, t.z);
       sphere.radius = h * 0.7;
       if (!frustum.intersectsSphere(sphere)) continue;
@@ -139,13 +155,15 @@ export function buildWorld(scene, templates, { worldSeed = 1337, viewChunks = 4,
       const slot = writeIdx[t.templateIdx];
       if (slot >= MAX_INSTANCES_PER_TEMPLATE) continue;
 
-      tmpPos.set(t.x, groundY, t.z);                   // sit on the terrain
-      tmpQuat.setFromAxisAngle(AXIS_Y, t.rotY);
-      tmpScale.setScalar(t.scale);
-      tmpMatrix.compose(tmpPos, tmpQuat, tmpScale);
-      pools[t.templateIdx].branches.setMatrixAt(slot, tmpMatrix);
-      pools[t.templateIdx].leaves.setMatrixAt(slot, tmpMatrix);
-      writeIdx[t.templateIdx] = slot + 1;
+      const pool = pools[t.templateIdx];
+      // A moving player changes the frustum much more often than the visible list.
+      if(pool.slots[slot]!==t){
+        pool.slots[slot]=t;
+        pool.dirty=true;
+        pool.branches.setMatrixAt(slot,t.matrix);
+        pool.leaves.setMatrixAt(slot,t.matrix);
+      }
+      writeIdx[t.templateIdx]=slot+1;
     }
 
     let totalVisible = 0;
@@ -153,11 +171,19 @@ export function buildWorld(scene, templates, { worldSeed = 1337, viewChunks = 4,
       const n = writeIdx[i];
       pools[i].branches.count = n;
       pools[i].leaves.count = n;
-      pools[i].branches.instanceMatrix.needsUpdate = true;
-      pools[i].leaves.instanceMatrix.needsUpdate = true;
+      for (const mesh of [pools[i].branches,pools[i].leaves]){
+        mesh.visible=n>0;
+        if(pools[i].dirty){
+          mesh.instanceMatrix.clearUpdateRanges();
+          mesh.instanceMatrix.addUpdateRange(0,n*16);
+          mesh.instanceMatrix.needsUpdate=true;
+        }
+      }
+      pools[i].slots.length=n;
+      pools[i].dirty=false;
       totalVisible += n;
     }
-    return { totalActive: candidates.length, totalInRange, totalVisible };
+    return lastCounts = { totalActive: candidates.length, totalInRange, totalVisible };
   }
 
   function getNearbyTrees(x, z, radius) {
@@ -166,8 +192,9 @@ export function buildWorld(scene, templates, { worldSeed = 1337, viewChunks = 4,
     const cz = Math.floor(z / CHUNK_SIZE);
     const rPad = radius + 1;
     const r2 = rPad * rPad;
-    for (let dz = -1; dz <= 1; dz++) {
-      for (let dx = -1; dx <= 1; dx++) {
+    const span=Math.min(viewChunks,Math.ceil(rPad/CHUNK_SIZE));
+    for (let dz = -span; dz <= span; dz++) {
+      for (let dx = -span; dx <= span; dx++) {
         const chunk = activeChunks.get(chunkKey(cx + dx, cz + dz));
         if (!chunk) continue;
         for (const t of chunk.trees) {

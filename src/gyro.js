@@ -90,6 +90,8 @@ export async function enableGyro() {
 }
 
 export function disableGyro() {
+  if (listening) window.removeEventListener('deviceorientation', onOrient);
+  listening = false;
   active = false;
 }
 
@@ -111,11 +113,4 @@ export function getGyro() {
   return { yaw: yawSmooth, pitch: pitchSmooth, active };
 }
 
-export function isMobile() {
-  if (typeof navigator === 'undefined') return false;
-  const ua = navigator.userAgent || '';
-  if (/Android|iPhone|iPad|iPod|Mobile/i.test(ua)) return true;
-  // Tablets / hybrid: coarse pointer + touch event support.
-  const coarse = window.matchMedia?.('(pointer: coarse)')?.matches ?? false;
-  return coarse && 'ontouchstart' in window;
-}
+export { isMobile } from './device.js';

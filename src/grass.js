@@ -126,7 +126,8 @@ function buildGrassMaterial(uniforms, opts) {
       float patchHalf = gridSide * 0.5;
       float gT = length(gWorldCell - uPlayerCell) / patchHalf;
       float gEdgeFade = 1.0 - smoothstep(${opts.edgeFadeStart.toFixed(3)}, 1.0, gT);
-      float gScale = (0.7 + gH2.x * 0.6) * gEdgeFade;
+      float variation = texture2D(uNoiseTex, gWorldXZ * 0.018).r;
+      float gScale = (0.63 + gH2.x * .72) * gEdgeFade * (0.57 + .68*variation);
 
       vUv = uv;
       vBladeY = uv.y;
@@ -245,12 +246,10 @@ export function buildGrass(scene, options = {}) {
   const mesh = new THREE.InstancedMesh(geom, mat, total);
   mesh.frustumCulled = false;
   mesh.castShadow = false;
-  mesh.receiveShadow = false;
+  mesh.receiveShadow = !!opts.receiveShadow;
   mesh.count = total;
   mesh.instanceMatrix.setUsage(THREE.StaticDrawUsage);
-  const id = new THREE.Matrix4();
-  for (let i = 0; i < total; i++) mesh.setMatrixAt(i, id);
-  mesh.instanceMatrix.needsUpdate = true;
+  // InstancedMesh already initializes identity matrices.
   scene.add(mesh);
 
   applyWind(mat);

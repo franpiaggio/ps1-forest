@@ -38,7 +38,7 @@ import {
   BlendFunction,
 } from 'postprocessing';
 import { GodraysPass } from 'three-good-godrays';
-import { PS1Effect } from './ps1.js';
+import { PS1Effect } from './debug-effect.js';
 
 const SMAA_LOOKUP = {
   LOW:    SMAAPreset.LOW,

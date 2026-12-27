@@ -39,7 +39,7 @@ const SUN_GLOW = new THREE.Color(0xffe1ad);   // warm halo around the sun
 const SKY = HORIZON;                            // fog matches the horizon band
 // Sun at ~21° elevation so godray shafts rake horizontally between the trunks
 // where the (horizon-level) camera actually looks.
-export const SUN_DIR = new THREE.Vector3(0.55, 0.27, 0.42).normalize();
+export const SUN_DIR = new THREE.Vector3(0.34, 0.33, -0.84).normalize();
 
 function makeGroundTexture(size = 512) {
   const canvas = document.createElement('canvas');
@@ -168,7 +168,7 @@ function makeSnowTexture(size = 512) {
 // shadow map. Disabling shadows would disable the godrays entirely. Tier only
 // scales the map size and whether the ground receives shadow on its surface.
 export function buildEnvironment(scene, renderer, preset) {
-  scene.background = HORIZON;
+  scene.background = HORIZON.clone();
   scene.fog = new THREE.Fog(SKY, preset.fogNear, preset.fogFar);
 
   // ── Gradient sky dome (atmosphere) ──────────────────────────────────────────
@@ -230,6 +230,7 @@ export function buildEnvironment(scene, renderer, preset) {
 
         col = mix(col, uSunGlow, clamp(glow, 0.0, 0.85) * (1.0 - up * 0.5));
         col = mix(col, cloudCol, cloud * 0.85);
+        col = mix(col,vec3(1.,.96,.72),smoothstep(.9988,.99935,s));
         // Pre-dither by ~1 quantisation step so the global 56-level quantiser
         // doesn't band the smooth sky into contour rings.
         col += (bayer4(gl_FragCoord.xy) - 0.5) * (1.0 / 56.0);
@@ -313,17 +314,22 @@ export function buildEnvironment(scene, renderer, preset) {
     );
   };
 
-  const { geom: terrainGeom, step: terrainStep } = buildTerrainGrid(320, 160);
+  const { geom: terrainGeom, step: terrainStep } = buildTerrainGrid(preset.renderDistance > 40 ? 176 : 104, preset.renderDistance > 40 ? 96 : 60);
   const ground = new THREE.Mesh(terrainGeom, groundMat);
   ground.frustumCulled = false;
   ground.receiveShadow = !!preset.groundReceiveShadow;
   ground.castShadow = false;
   scene.add(ground);
 
+  const offset = SUN_DIR.clone().multiplyScalar(40);
   function updateSun(playerPos) {
-    const offset = SUN_DIR.clone().multiplyScalar(40);
-    sun.position.copy(playerPos).add(offset);
-    sun.target.position.copy(playerPos);
+    // Snap the light's footprint, keeping cached shadows aligned between updates.
+    const target=sun.target.position;
+    if(target.distanceToSquared(playerPos)>1 || sun.position.lengthSq()<10){
+      target.copy(playerPos);
+      sun.position.copy(target).add(offset);
+      if(sun.castShadow)renderer.shadowMap.needsUpdate=true;
+    }
     sun.target.updateMatrixWorld();
     skydome.position.copy(playerPos);     // keep the sky centred on the player
     // Recentre the terrain tile on the player, snapped to the vertex spacing so

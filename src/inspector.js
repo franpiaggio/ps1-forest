@@ -6,7 +6,7 @@ import * as THREE from 'three';
 import { Tree } from '@dgreenheck/ez-tree';
 import { OrbitControls } from 'three/examples/jsm/controls/OrbitControls.js';
 import { buildEnvironment } from './environment.js';
-import { applyWind, updateWind } from './wind.js';
+import { applyWind, updateWind, releaseWind } from './wind.js';
 
 const PRESETS = [
   'Oak Large', 'Oak Medium', 'Oak Small',
@@ -32,12 +32,14 @@ const REF_HEIGHT = 24;        // framing reference (tallest tree); fixed across 
 export function buildInspector(renderer, scene, camera, preset, { onReturnToMenu } = {}) {
   // Plain ACES render (no composer) — clean, predictable lighting for a viewer.
   renderer.toneMapping = THREE.ACESFilmicToneMapping;
-  renderer.toneMappingExposure = 1.05;
+  renderer.toneMappingExposure = 1.24;
 
   const env = buildEnvironment(scene, renderer, preset);
+  env.hemi.intensity=1.75;
   scene.fog = null;                       // show the whole tree, top to bottom
   env.updateSun(new THREE.Vector3(0, 0, 0));
 
+  env.sun.position.set(17,25,14);
   const controls = new OrbitControls(camera, renderer.domElement);
   controls.enableDamping = true;
   controls.dampingFactor = 0.08;
@@ -46,7 +48,7 @@ export function buildInspector(renderer, scene, camera, preset, { onReturnToMenu
   controls.maxPolarAngle = Math.PI * 0.495;   // don't dip under the ground
   // Fixed frame around REF_HEIGHT so taller presets genuinely look taller.
   controls.target.set(0, REF_HEIGHT * 0.42, 0);
-  camera.position.set(REF_HEIGHT * 1.1, REF_HEIGHT * 0.55, REF_HEIGHT * 1.1);
+  camera.position.set(REF_HEIGHT * .82, REF_HEIGHT * 0.55, REF_HEIGHT * .82);
   controls.update();
 
   // Human-height (1.8 m) reference pole so the size is legible at a glance.
@@ -69,6 +71,7 @@ export function buildInspector(renderer, scene, camera, preset, { onReturnToMenu
     current.branchGeom?.dispose();
     current.leafGeom?.dispose();
     current.branchMat?.dispose();
+    releaseWind(current.leafMat);
     current.leafMat?.dispose();
     current = null;
   }
@@ -104,6 +107,7 @@ export function buildInspector(renderer, scene, camera, preset, { onReturnToMenu
     group.add(branches);
     group.add(leaves);
     group.scale.setScalar(s);
+    group.position.y=.58;
     scene.add(group);
 
     current = {
@@ -139,7 +143,7 @@ export function buildInspector(renderer, scene, camera, preset, { onReturnToMenu
 
   const btnRegen = document.createElement('button');
   btnRegen.type = 'button';
-  btnRegen.textContent = '⟳ Regenerate';
+  btnRegen.textContent = 'Regenerate';
   btnRegen.style.cssText =
     'padding:10px 14px;border:none;border-radius:8px;background:rgba(255,212,130,0.92);' +
     'color:#1a1308;font:inherit;font-weight:600;font-size:14px;cursor:pointer;white-space:nowrap;';
@@ -147,13 +151,14 @@ export function buildInspector(renderer, scene, camera, preset, { onReturnToMenu
 
   const btnMenu = document.createElement('button');
   btnMenu.type = 'button';
-  btnMenu.textContent = '↩';
+  btnMenu.textContent = 'Menu';
   btnMenu.title = 'Menu';
   btnMenu.style.cssText =
     'padding:10px 13px;border:none;border-radius:8px;background:rgba(48,60,70,0.95);' +
     'color:#ffd482;font:inherit;font-size:15px;cursor:pointer;';
   btnMenu.addEventListener('click', () => onReturnToMenu?.());
 
+  bar.className="studio";
   bar.append(sel, btnRegen, btnMenu);
   document.body.appendChild(bar);
 
@@ -174,7 +179,7 @@ export function buildInspector(renderer, scene, camera, preset, { onReturnToMenu
   window.addEventListener('keydown', onEsc);
 
   const onResize = () => {
-    renderer.setSize(window.innerWidth, window.innerHeight);
+    renderer.setSize(Math.round(360 * innerWidth/innerHeight), 360, false);
     camera.aspect = window.innerWidth / window.innerHeight;
     camera.updateProjectionMatrix();
   };

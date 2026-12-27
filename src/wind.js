@@ -38,3 +38,6 @@ export function updateWind(time) {
     if (u.uWindScale) u.uWindScale.value = wind.scale;
   }
 }
+
+export function clearWind(){tracked.clear();}
+export function releaseWind(material){tracked.delete(material?.userData?.shader);}

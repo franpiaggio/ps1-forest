@@ -127,5 +127,7 @@ export function buildDemo(camera, scene, sunDir) {
     anims.forEach((t) => t.kill());
   }
 
-  return { controls: null, update, dispose, isAuto: true };
+  return { controls: null, update, dispose, isAuto: true,
+    setPaused(value) { anims.forEach(t=>{ if(t.isActive()||t.paused())t.paused(value); }); },
+  };
 }

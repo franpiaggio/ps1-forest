@@ -193,6 +193,9 @@ export function generateChunk(cx, cz, worldSeed, templates) {
     const sMin = tpl.scaleMin ?? 0.7, sMax = tpl.scaleMax ?? 1.3;
     const scale = (sMin + rng() * (sMax - sMin)) * giantMult;
     const rotY = rng() * Math.PI * 2;
+    // Keep the first vista open. Consume the same random stream in every tier.
+    if(Math.hypot(x,z)<3.15+tpl.trunkRadius*scale ||
+       (z<0 && z>-12 && Math.abs(x)<(isTree?3.6:2.9)+tpl.trunkRadius*scale)) continue;
     trees.push({
       x, z,
       templateIdx,

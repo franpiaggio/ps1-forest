@@ -76,7 +76,7 @@ export function applySeasonToLeaf(mat, evergreen = false) {
     shader.vertexShader = 'varying float vSeasonVar;\n' + shader.vertexShader;
     shader.vertexShader = shader.vertexShader.replace(
       'void main() {',
-      'void main() {\n  vSeasonVar = fract(sin(float(gl_InstanceID) * 12.9898) * 43758.5453);'
+      'void main() {\n  vSeasonVar = fract(sin(dot(instanceMatrix[3].xz, vec2(12.9898, 78.233))) * 43758.5453);'
     );
     shader.fragmentShader =
       'uniform vec3 uSeasonLeafA; uniform vec3 uSeasonLeafB; uniform float uSeasonMix; uniform float uEvergreen; varying float vSeasonVar;\n'
@@ -207,9 +207,14 @@ export function buildSeasonParticles(scene, { count = 500 } = {}) {
   geom.setAttribute('position', new THREE.BufferAttribute(new Float32Array(count * 3), 3));
   geom.setAttribute('aSeed', new THREE.BufferAttribute(seeds, 3));
 
-  const atlas = new THREE.TextureLoader().load(LEAF_ATLAS_URL);
+  // Load the leaf sheet only when autumn is actually visited.
+  let atlas;
+  function loadAtlas(){
+    atlas = new THREE.TextureLoader().load(LEAF_ATLAS_URL);
   atlas.flipY = false;                 // so cell rows map top-down like gl_PointCoord
-  atlas.colorSpace = THREE.SRGBColorSpace;
+    atlas.colorSpace = THREE.SRGBColorSpace;
+    mat.uniforms.uTex.value = atlas;
+  }
 
   const mat = new THREE.ShaderMaterial({
     vertexShader: P_VERT, fragmentShader: P_FRAG,
@@ -219,7 +224,7 @@ export function buildSeasonParticles(scene, { count = 500 } = {}) {
       uBoxW: { value: 18 }, uBoxH: { value: 22 }, uCamera: { value: new THREE.Vector3() },
       uColorA: { value: new THREE.Color('#ffffff') }, uColorB: { value: new THREE.Color('#ffffff') },
       uOpacity: { value: 0.9 },
-      uTex: { value: atlas }, uUseTex: { value: 0 }, uAtlas: { value: ATLAS_GRID },
+      uTex: { value: null }, uUseTex: { value: 0 }, uAtlas: { value: ATLAS_GRID },
       uAnchorCount: { value: 0 },
       uAnchors: { value: new Float32Array(MAX_LEAF_ANCHORS * 4) },
     },
@@ -235,6 +240,7 @@ export function buildSeasonParticles(scene, { count = 500 } = {}) {
   let currentType = 'none';
   function setType(type) {
     currentType = type;
+    if(type==='leaves'&&!atlas)loadAtlas();
     const t = PARTICLE_TYPES[type] || PARTICLE_TYPES.none;
     if (!t.visible && t.visible !== undefined && type === 'none') { points.visible = false; return; }
     if (type === 'none') { points.visible = false; return; }
@@ -249,13 +255,15 @@ export function buildSeasonParticles(scene, { count = 500 } = {}) {
     geom.setDrawRange(0, Math.floor(count * t.frac));
   }
 
+  let nextCheck=0;
   function update(camera, t, world) {
     mat.uniforms.uTime.value = t;
     mat.uniforms.uCamera.value.copy(camera.position);
 
     // Leaves only: bind them to the nearest trees so they shed from canopies, not
     // the open sky. Refresh the anchor list each frame (closest N real trees).
-    if (currentType === 'leaves' && world?.getNearbyTrees) {
+    if (currentType === 'leaves' && world?.getNearbyTrees && t>=nextCheck) {
+      nextCheck=t+.35;
       const cx = camera.position.x, cz = camera.position.z;
       const near = world.getNearbyTrees(cx, cz, mat.uniforms.uBoxW.value)
         .filter((tr) => tr.colRadius > 0.28)          // real trees, not bushes

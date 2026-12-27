@@ -3,7 +3,7 @@
 // looking up through the canopy).
 
 import * as THREE from 'three';
-import { Tree } from '@dgreenheck/ez-tree';
+import { Tree, TreePreset } from '@dgreenheck/ez-tree';
 
 // v08: every preset ez-tree ships. ez-tree's native sizes are HUGE (Oak Medium
 // ≈ 61 m, Oak Large ≈ 97 m — ~3× a real tree), which made the world feel giant
@@ -58,6 +58,7 @@ function softenGeometry(tree, leavesCountMult, geomMult) {
   const lv = tree.options?.leaves;
   if (lv && leavesCountMult < 1.0) {
     scaleCounts(lv, 'count', leavesCountMult, 4);
+    lv.size *= Math.min(1.27, leavesCountMult ** -0.32);
   }
 }
 
@@ -110,7 +111,8 @@ export function buildTemplates({ lowPoly = true, leavesCountMult = 1.0, includeI
   const recipes = includeIds ? RECIPES.filter(r => includeIds.includes(r.id)) : RECIPES;
   for (const recipe of recipes) {
     const tree = new Tree();
-    tree.loadPreset(recipe.preset);
+    // loadPreset calls generate immediately. Copy the preset first and grow once.
+    tree.options.copy(structuredClone(TreePreset[recipe.preset]));
     tree.options.seed = recipe.seed;
     if (lowPoly) softenGeometry(tree, leavesCountMult, geomMult);
     tree.generate();

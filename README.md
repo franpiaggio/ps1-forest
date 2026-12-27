@@ -1,56 +1,54 @@
-# PS1 Forest
+# Infinite Forest
 
-A photo hunt in an endless procedural forest, rendered like it's 1997.
+A photo hunt in an endless procedural forest, seen through a PS1 camera.
 
-**[Play it →](https://franpiaggio.github.io/ps1-forest/)**
+[Play the published version](https://franpiaggio.github.io/ps1-forest/)
 
-Eight frames, no brief. You walk, you frame, you shoot; the camera looks at what you framed and pays for what it finds. A close-up, the canopy, the sun through the trees, a grove of one species, one of the rare giants, leaves coming down. It pays less for something it has already seen on this roll, so the eight frames want to be eight different pictures. Every two photos the scene turns behind a cut to black. At the end you get a contact sheet, scored and graded, and you can save the sheet or any single photo.
+## The roll
 
-## Running it
+Eight frames, two per season. Find a different picture each time. There are no mandatory subjects or time limits. A gold star in the viewfinder means the camera has spotted a new tag. Wait for a stag to graze, find butterflies over spring flowers, look up through the canopy or crouch by a mushroom patch.
 
-```bash
-npm install
-npm run dev      # http://localhost:5188
+Keep a photo to advance, or spend the roll's single retake. A blank shot costs nothing. At the end select any frame to download its PNG or save the contact sheet. The device stores the best score and graphics tier. Photos stay in memory until you leave the roll.
+
+## Run locally
+
+```sh
+npm ci
+npm run dev
+node --test tests/photo.test.js
+npm run build
 ```
 
-`npm run build` writes a static bundle to `dist/`. Pushing to `main` deploys it to GitHub Pages via `.github/workflows/deploy.yml`.
+Vite serves the game at `http://localhost:5188/ps1-forest/`. Add `?seed=8732` to repeat a forest with the same settings and tier. The Pages workflow deploys pushes to `main`. Feature branches can be tested with the local server.
 
 ## Controls
 
-**Desktop** — `WASD` to move, mouse (or arrow keys) to look, `Shift` to sprint, `Space` or click to shoot. In Walk mode `R` re-rolls the world. The `lil-gui` panel on the right has a **PS1** folder with live sliders for internal resolution, vertex jitter, colour levels and dither — that's the fastest way to see what each trick actually does.
+| Action | Desktop | Touch |
+| --- | --- | --- |
+| Move | WASD, Shift to run | Left stick |
+| Look | Mouse, drag or arrows | Drag outside the stick |
+| Take a photo | Space or click with mouse captured | Shutter |
+| Lens | Z or wheel | Lens button |
+| Crouch / stand | C | Low |
+| Thirds grid | G | Grid |
+| Keep / retake | Space / R | Keep / Retake |
+| Pause | Esc or P | Pause button |
 
-**Mobile** — joystick bottom-left, drag the right half to look, optional gyroscope on top of that, big shutter button bottom-centre.
+Pause to toggle ambience, music and supported motion controls. Press O on desktop to hide or restore the HUD. Explore includes Walk, Demo and Tree studio. In Walk or Demo, R rerolls the forest. Use `?debug` on desktop for the live render controls or `#record` for demo capture.
 
-Before you start, the splash screen picks a graphics tier (auto-detected from cores and memory) and **Forest config** opens a form for density, species mix, terrain and season, plus a dice button for a new world seed. The same seed always produces the same forest.
+## Scoring
 
-## How a photo is graded
+Each frame earns up to 1,000 points. Composition considers placement, size and overlapping trunks. Scoring uses the actual camera, lens and distance to the fog. The subject check is geometric and approximate. Dense foliage can still obscure some detected subjects.
 
-There's no image recognition and no hand-placed targets. The game already knows every tree the world streamed in — species, size, position, whether it's a giant — plus the camera's pitch, the angle to the sun and the current season. When you press the shutter it projects the nearby trees onto the screen and tags what it can see. Each tag pays, and the review card shows them with their points:
+New tags pay full value. Repeated tags pay 40% except for composition. A very similar camera position, view and focal length multiplies the score by 0.55. Background tags share a budget so that collecting distant trees alone is less effective than composing a subject. Frame grades start at D, C (300), B (520), A (720) and S (880). The roll grade uses average points per frame.
 
-- **A tree** — the base. How much of the frame the best tree fills, how it sits left to right, whether a nearer trunk stands across it.
-- **Distance and angle** — close-up, bark, the canopy, open sky, low angle, undergrowth.
-- **Light** — into the sun, light shafts.
-- **Depth and company** — the treeline, into the fog, a grove of one species, mixed woods, an ancient, understory.
-- **Weather** — falling leaves, snowfall, petals, depending on the scene.
-- **Placement** — rule of thirds, dead centre.
+## Rendering
 
-A tag you've already earned on this roll pays 40%. Grades run D to S per photo, out of 1000. Only an empty frame is refused, and it costs nothing. After thirty seconds without a shot, a quiet nudge appears — *look up*, *face the light* — and rotates until you shoot.
-
-The photo itself is the PS1 buffer read straight off the canvas, so it's a real 640×360 pixelated frame, not a re-render. `Walk` and `Demo` are still there for wandering without a camera.
-
-## Everything underneath
-
-| File | What it does |
-| --- | --- |
-| `chunk.js` | Deterministic forest chunks. `(cx, cz, seed)` hashed through mulberry32 always yields the same trees, so walking back is free. |
-| `world.js` / `tree-templates.js` | A small pool of pre-grown tree meshes, scattered as instances. |
-| `grass.js` | One `InstancedMesh` of crossed alpha-textured cards — up to ~58k clumps — that follows the player, noise-driven for wind, height and colour. |
-| `terrain.js` | A height field shared between JS and GLSL, so ground, trees, grass and player all agree on where the hills are. |
-| `seasons.js` | Per-leaf recolouring that preserves luminance, plus falling leaves, snow or petals. Pines stay green. |
-| `quality.js` | Three tiers (shadow map size, DPR, view distance, grass field radius, leaf reduction), auto-detected and overridable. |
-| `photo.js` | The camera: what it sees in a frame, the tag scoring, the scene turns, HUD, end-of-roll contact sheet and downloads. |
-| `demo.js` | The hands-off camera. |
-| `recorder.js` | `#record` clip capture. |
+- The title is a small procedural canvas. The 3D game loads on entry. Audio waits for playback and the leaf atlas waits for autumn.
+- Seeded chunks cache tree matrices. A stationary camera reuses the previous frustum results. Grass clumps use two crossed quads with vertex wind. Tree shadows refresh periodically or after larger movements.
+- The normal renderer uses one low-resolution colour target and one full-screen triangle for grading, dithering and quantisation. The original composer is available via `?debug`.
+- The stag, butterflies and plants are procedural meshes. Plants and butterfly wings use instanced batches.
+- Review, pause and the contact sheet suspend world rendering. Shots copy the actual PS1 buffer without overlays. PNG encoding only runs on download.
 
 ## Credits
 
@@ -60,7 +58,7 @@ The grass technique — crossed alpha cards with a base-to-tip gradient and nois
 
 Bark and leaf textures are editable copies extracted from ez-tree; their original photo sources are listed in [`src/assets/trees/CREDITS.txt`](src/assets/trees/CREDITS.txt).
 
-Built with [Three.js](https://threejs.org/), [postprocessing](https://github.com/pmndrs/postprocessing), [three-good-godrays](https://github.com/Ameobea/three-good-godrays), GSAP, lil-gui and nipplejs.
+Built with [Three.js](https://threejs.org/), [postprocessing](https://github.com/pmndrs/postprocessing), [three-good-godrays](https://github.com/Ameobea/three-good-godrays), GSAP and lil-gui.
 
 ## License
 

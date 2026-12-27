@@ -14,8 +14,8 @@ import { PointerLockControls } from 'three/examples/jsm/controls/PointerLockCont
 import { resolveCollisions } from './collision.js';
 import { terrainHeight } from './terrain.js';
 
-const WALK_SPEED = 1.6;           // m/s
-const SPRINT_MULT = 2.9;          // Shift held → run (≈ 4.6 m/s — light jog)
+const WALK_SPEED = 2.15;           // m/s
+const SPRINT_MULT = 2.35;          // Shift held → run (≈ 4.6 m/s — light jog)
 const ACCEL = 14;                 // 1/s — ramp to target velocity
 const FRICTION = 8;               // 1/s — ramp down when no input
 const SPRINT_BLEND = 5;           // 1/s — how fast sprint shake ramps in/out
@@ -42,7 +42,9 @@ export function buildPlayer(camera, domElement, scene) {
   let bobPhase = 0;
   let sprintFactor = 0;            // exponentially blends 0..1 between walk and sprint feel
 
-  const kdown = e => keys.add(e.code);
+  const kdown = e => { if (controls.enabled) keys.add(e.code); };
+  const reset = () => { keys.clear(); velocity.set(0,0,0); sprintFactor=0; };
+  window.addEventListener('blur', reset);
   const kup   = e => keys.delete(e.code);
   window.addEventListener('keydown', kdown);
   window.addEventListener('keyup', kup);
@@ -54,18 +56,14 @@ export function buildPlayer(camera, domElement, scene) {
     const pitchInput = (keys.has('ArrowUp')    ? 1 : 0) - (keys.has('ArrowDown')  ? 1 : 0);
     if (yawInput || pitchInput) {
       tmpEuler.setFromQuaternion(camera.quaternion);
-      tmpEuler.y += yawInput   * LOOK_YAW_SPEED   * dt;
-      tmpEuler.x += pitchInput * LOOK_PITCH_SPEED * dt;
+      tmpEuler.y += yawInput   * LOOK_YAW_SPEED   * dt * camera.fov / 72;
+      tmpEuler.x += pitchInput * LOOK_PITCH_SPEED * dt * camera.fov / 72;
       if (tmpEuler.x >  MAX_PITCH) tmpEuler.x =  MAX_PITCH;
       if (tmpEuler.x < -MAX_PITCH) tmpEuler.x = -MAX_PITCH;
       camera.quaternion.setFromEuler(tmpEuler);
     }
 
-    if (!controls.isLocked) {
-      // Bleed velocity to 0 when not in control of the body.
-      velocity.multiplyScalar(Math.exp(-FRICTION * dt));
-      return;
-    }
+    controls.pointerSpeed = camera.fov / 72;
 
     // WASD only. Arrows don't translate (they look).
     const fwdIn   = (keys.has('KeyW') ? 1 : 0) - (keys.has('KeyS') ? 1 : 0);
@@ -76,7 +74,7 @@ export function buildPlayer(camera, domElement, scene) {
     const sprintTarget = sprintingNow ? 1 : 0;
     sprintFactor += (sprintTarget - sprintFactor) * (1 - Math.exp(-SPRINT_BLEND * dt));
 
-    const moveSpeed = WALK_SPEED * (1 + sprintFactor * (SPRINT_MULT - 1));
+    const moveSpeed = WALK_SPEED * (1 + sprintFactor * (SPRINT_MULT - 1)) / Math.max(1, Math.hypot(fwdIn,rightIn));
 
     camera.getWorldDirection(tmpForward);
     tmpForward.y = 0;
@@ -113,9 +111,11 @@ export function buildPlayer(camera, domElement, scene) {
   }
 
   function dispose() {
+    window.removeEventListener('blur', reset);
+    controls.dispose();
     window.removeEventListener('keydown', kdown);
     window.removeEventListener('keyup', kup);
   }
 
-  return { controls, update, dispose, EYE_HEIGHT, PLAYER_RADIUS, isAuto: false };
+  return { controls, update, reset, dispose, EYE_HEIGHT, PLAYER_RADIUS, isAuto: false };
 }

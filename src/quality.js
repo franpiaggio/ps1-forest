@@ -1,19 +1,5 @@
-// Graphics tier presets — same shape as v05 but with godrays knobs added,
-// and a key constraint: every tier must run shadows because the godrays pass
-// raymarches the directional light's shadow map. There is no "godrays without
-// shadows". Low tier therefore keeps a small (512²) shadow map and uses cheap
-// raymarch settings; medium and high scale up.
-//
-//   low    — phones / integrated GPUs. Small shadow map, few raymarch steps,
-//            no godray blur, no DoF, tiny bloom, light dust.
-//   medium — modern mobile / mid-range laptops. 1024² shadow map, moderate
-//            raymarch steps with blur, full atmospherics.
-//   high   — desktop / gaming. 2048² shadow map, fat raymarch steps with blur,
-//            longest view distance.
-//
-// Godrays color is a warm cream that matches the sun light tint (#fff2dc) so
-// the rays don't read as a separate effect bolted on top.
-
+// The normal path uses the low-resolution film pass. Extended effect settings
+// below remain available to the debug composer.
 export const TIER_PRESETS = {
   low: {
     label: 'Low',
@@ -36,8 +22,8 @@ export const TIER_PRESETS = {
     treePresets:   ['oak-m', 'oak-s', 'ash-m', 'aspen-m', 'pine-m', 'bush-1', 'bush-2'],
 
     // Grass — fewer, simpler clumps.
-    grassGridSide:    80,
-    grassCellSize:    0.5,            // ~6.4k clumps, field radius ≈ 20 m
+    grassGridSide:    66,
+    grassCellSize:    0.54,
     grassPlanes:      2,
     grassEdgeFade:    0.84,
 
@@ -79,12 +65,13 @@ export const TIER_PRESETS = {
     viewChunks:    2,
     renderDistance: 34,
 
-    grassGridSide:    175,
-    grassCellSize:    0.40,            // ~30k clumps, field radius ≈ 35 m (reaches the fog)
-    grassPlanes:      3,
+    grassGridSide:    122,
+    grassCellSize:    0.47,
+    grassPlanes:      2,
     grassEdgeFade:    0.88,
 
-    leavesCountMult:  0.75,
+    leavesCountMult:  0.59,
+    geomMult:         0.72,
     treeCastShadow:   true,
     groundReceiveShadow: true,
 
@@ -132,12 +119,13 @@ export const TIER_PRESETS = {
     viewChunks:    3,
     renderDistance: 70,
 
-    grassGridSide:    240,
-    grassCellSize:    0.40,            // ~58k clumps, field radius ≈ 48 m (reaches the fog)
-    grassPlanes:      3,
+    grassGridSide:    178,
+    grassCellSize:    0.48,
+    grassPlanes:      2,
     grassEdgeFade:    0.90,
 
-    leavesCountMult:  1.0,
+    leavesCountMult:  0.76,
+    geomMult:         0.82,
     treeCastShadow:   true,
     groundReceiveShadow: true,
 
