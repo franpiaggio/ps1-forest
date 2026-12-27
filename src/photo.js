@@ -1,3 +1,4 @@
+import { habitats } from './habitats.js';
 import { meter, names, seasons, grade } from './scoring.js';
 import { read, save } from './menu.js';
 
@@ -144,9 +145,16 @@ export function buildPhotoHunt(options){
     if(keep&&album.length%2===0){
       phase='turn';last=time;turned=false;
       const next=seasons[(seasons.indexOf(season)+1)%4];
-      turn.innerHTML=`<div class="meta">Frames ${nn(album.length+1)} – ${nn(album.length+2)}</div><h2>${names[next]}</h2>`;
+      turn.dataset.site=next;
+      turn.innerHTML=`<div class="meta">${habitats[next].title} · ${nn(album.length+1)} – ${nn(album.length+2)}</div><h2>${names[next]}</h2>`;
       turn.hidden=false;
-    } else aim();
+    } else {
+      aim();
+      if(keep){
+        const site=habitats[season];
+        message(seen.has(site.animal)?site.detail:site.hint,4.2);
+      }
+    }
   }
   function finish(){
     phase='end';unlock();sceneChime();
@@ -204,9 +212,10 @@ export function buildPhotoHunt(options){
     if(phase==='turn'){
       const t=time-last;
       if(!turned&&t>.24){
+        zoom=height=0;crouch=false;
         turned=true;season=seasons[(seasons.indexOf(season)+1)%4];onSeason(season);sceneChime();
       }
-      if(t>1.25){turn.hidden=true;aim();}
+      if(t>1.25){turn.hidden=true;aim();message(habitats[season].hint,4.5);}
       return;
     }
     if(phase!=='aim')return;
@@ -223,10 +232,9 @@ export function buildPhotoHunt(options){
     if(time>=nextHint){
       nextHint=time+17;
       const suggestions=[
-        !seen.has('Canopy')&&'Look up into the canopy',
+        !seen.has(habitats[season].behavior)&&habitats[season].hint,
+        habitats[season].detail,
         !seen.has('Ground level')&&'Get low near the forest floor',
-        !seen.has('Grazing')&&'Watch for the stag lowering its head',
-        !seen.has('Butterfly')&&['verano','primavera'].includes(season)&&'Zoom in on a butterfly near the flowers',
         'Place a subject on a third of the frame',
       ].filter(Boolean);
       message(suggestions[Math.floor(time/17-1)%suggestions.length]);

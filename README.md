@@ -6,7 +6,18 @@ A photo hunt in an endless procedural forest, seen through a PS1 camera.
 
 ## The roll
 
-Eight frames, two per season. Find a different picture each time. There are no mandatory subjects or time limits. A gold star in the viewfinder means the camera has spotted a new tag. Wait for a stag to graze, find butterflies over spring flowers, look up through the canopy or crouch by a mushroom patch.
+Eight frames, two per season. Each pair starts at a different trailhead with a wide lens. There are no mandatory subjects or time limits. A gold star in the viewfinder means the camera has spotted a new tag. Look for a gesture, or change the angle to discover a landscape detail.
+
+| Season | Wildlife | Another shot |
+| --- | --- | --- |
+| Summer | A stag grazing by the bank | Ripples and cattails |
+| Autumn | A red fox following a scent | Mushrooms beside fallen timber |
+| Winter | A snow hare raising its ears | Tracks, cracked ice or the northern lights |
+| Spring | A spotted fawn nibbling grass | Butterflies, lupines and flowering trees |
+
+Pick the starting season in Settings. To explore without using film, open Explore → Walk, then pause and choose Next season.
+
+Wildlife walks, hops and stops to feed. Animals startle if you get too close. Crouch to reduce the distance at which they notice you. Wait for a new gesture or follow a moving subject to avoid a duplicate frame.
 
 Keep a photo to advance, or spend the roll's single retake. A blank shot costs nothing. At the end select any frame to download its PNG or save the contact sheet. The device stores the best score and graphics tier. Photos stay in memory until you leave the roll.
 
@@ -15,7 +26,7 @@ Keep a photo to advance, or spend the roll's single retake. A blank shot costs n
 ```sh
 npm ci
 npm run dev
-node --test tests/photo.test.js
+node --test
 npm run build
 ```
 
@@ -47,7 +58,8 @@ New tags pay full value. Repeated tags pay 40% except for composition. A very si
 - The title is a small procedural canvas. The 3D game loads on entry. Audio waits for playback and the leaf atlas waits for autumn.
 - Seeded chunks cache tree matrices. A stationary camera reuses the previous frustum results. Grass clumps use two crossed quads with vertex wind. Tree shadows refresh periodically or after larger movements.
 - The normal renderer uses one low-resolution colour target and one full-screen triangle for grading, dithering and quantisation. The original composer is available via `?debug`.
-- The stag, butterflies and plants are procedural meshes. Plants and butterfly wings use instanced batches.
+- Seasonal sites mix a stable salt into the seed and weight species without modifying the forest settings. The same creek field drives placement, terrain, grass and the photo meter. Winter skips deciduous leaf draws and their shadows. Water, ice and night sky use the existing ground and sky passes.
+- Animals and plants are procedural meshes loaded on the first visit to each site. Plants and butterfly wings use instanced batches.
 - Review, pause and the contact sheet suspend world rendering. Shots copy the actual PS1 buffer without overlays. PNG encoding only runs on download.
 
 ## Credits

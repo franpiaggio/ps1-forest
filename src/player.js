@@ -117,5 +117,10 @@ export function buildPlayer(camera, domElement, scene) {
     window.removeEventListener('keyup', kup);
   }
 
-  return { controls, update, reset, dispose, EYE_HEIGHT, PLAYER_RADIUS, isAuto: false };
+  function arrive(pitch) {
+    reset();
+    camera.position.set(0,terrainHeight(0,0)+EYE_HEIGHT,0);
+    camera.rotation.set(pitch,0,0,'YXZ');
+  }
+  return { controls, update, reset, arrive, dispose, EYE_HEIGHT, PLAYER_RADIUS, isAuto: false };
 }

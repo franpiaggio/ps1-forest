@@ -56,7 +56,15 @@ export function buildWorld(scene, templates, { worldSeed = 1337, viewChunks = 4,
   const activeChunks = new Map();
   const candidates = [];
   let lastCenterCX = Number.NaN, lastCenterCZ = Number.NaN;
-  let currentSeed = worldSeed;
+  let currentSeed = worldSeed, site;
+  function setHabitat(next){
+    site=next;
+    for(const [i,pool] of pools.entries()){
+      // Drop whole deciduous leaf batches (and their shadows) in winter.
+      pool.bare=next.ground===3&&!templates[i].id.startsWith('pine');
+    }
+    needsRegen=true;
+  }
   let needsRegen = false;
 
   function rebuildCandidates() {
@@ -82,7 +90,7 @@ export function buildWorld(scene, templates, { worldSeed = 1337, viewChunks = 4,
         const k = chunkKey(cx + dx, cz + dz);
         wanted.add(k);
         if (!activeChunks.has(k)) {
-          activeChunks.set(k, generateChunk(cx + dx, cz + dz, currentSeed, templates));
+          activeChunks.set(k, generateChunk(cx + dx, cz + dz, currentSeed ^ (site?.salt??0), templates, site));
         }
       }
     }
@@ -170,9 +178,9 @@ export function buildWorld(scene, templates, { worldSeed = 1337, viewChunks = 4,
     for (let i = 0; i < pools.length; i++) {
       const n = writeIdx[i];
       pools[i].branches.count = n;
-      pools[i].leaves.count = n;
+      pools[i].leaves.count = pools[i].bare ? 0 : n;
       for (const mesh of [pools[i].branches,pools[i].leaves]){
-        mesh.visible=n>0;
+        mesh.visible=mesh.count>0;
         if(pools[i].dirty){
           mesh.instanceMatrix.clearUpdateRanges();
           mesh.instanceMatrix.addUpdateRange(0,n*16);
@@ -219,5 +227,5 @@ export function buildWorld(scene, templates, { worldSeed = 1337, viewChunks = 4,
     return best;
   }
 
-  return { update, getNearbyTrees, findNearest, pools, regenerate, setSeed };
+  return { update, getNearbyTrees, findNearest, pools, regenerate, setSeed, setHabitat };
 }

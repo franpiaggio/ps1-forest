@@ -90,6 +90,8 @@ function buildGrassMaterial(uniforms, opts) {
       uniform sampler2D uNoiseTex;
       uniform float     uNoiseScale;
       uniform float     uWindAmp;
+      uniform float     uMeadowHeight;
+      uniform float     uSite;
       uniform float     uWindFreq;
       uniform float     uWindSpeed;
       uniform float     uNoiseFactor;
@@ -129,6 +131,16 @@ function buildGrassMaterial(uniforms, opts) {
       float variation = texture2D(uNoiseTex, gWorldXZ * 0.018).r;
       float gScale = (0.63 + gH2.x * .72) * gEdgeFade * (0.57 + .68*variation);
 
+      gScale *= uMeadowHeight;
+      if(uSite == 3.)gScale*=smoothstep(.72,.94,gH2.y);
+      if(uSite == 1. || uSite == 3.) {
+        float bank = creekDistance(gWorldXZ) - creekWidth(gWorldXZ.x);
+        gScale *= smoothstep(.08,.51,bank);
+      }
+      if (gScale < .015) {
+        gl_Position = vec4(2.,2.,2.,1.);
+        return;
+      }
       vUv = uv;
       vBladeY = uv.y;
       vWorldUV = gWorldXZ * uNoiseScale;
@@ -230,6 +242,8 @@ export function buildGrass(scene, options = {}) {
     uNoiseTex:    { value: black },
     uNoiseScale:  { value: 0.0035 },     // world→noise UV scale (large, smooth zones)
     uWindAmp:     { value: opts.windAmp },
+    uMeadowHeight:{ value: 1 },
+    uSite:        { value: 0 },
     uWindFreq:    { value: 12.0 },
     uWindSpeed:   { value: 1.1 },
     uNoiseFactor: { value: 5.5 },

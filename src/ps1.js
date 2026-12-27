@@ -72,6 +72,7 @@ export function makeNearest(tex) {
   tex.magFilter = THREE.NearestFilter;
   tex.minFilter = THREE.NearestMipmapLinearFilter;
   tex.generateMipmaps = true;
-  tex.needsUpdate = true;
+  // The loader marks pending images dirty on completion.
+  if (tex.image) tex.needsUpdate = true;
   return tex;
 }

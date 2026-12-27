@@ -141,7 +141,10 @@ body:is(.paused,:has(.covered)) :is(.touch,.toolbar,.shutter,.tools,.tip,.readin
 .flash{background:#fff9e4;opacity:0;pointer-events:none;z-index:40}
 .shade,.turn{display:flex;flex-direction:column;align-items:center;justify-content:center;z-index:30}
 .turn{background:#0b1b1f;animation:fade 1.25s both}
-.turn h2{font-size:clamp(44px,8vw,110px);margin:10px 0}
+.turn[data-site="otono"]{background:#321c1b;color:#ffb45b}
+.turn[data-site="invierno"]{background:#0f1d38;color:#adf4ff}
+.turn[data-site="primavera"]{background:#34253a;color:#ffc9e0}
+.turn h2{color:inherit;font-size:clamp(44px,8vw,110px);margin:10px 0}
 @keyframes fade{0%,100%{opacity:0}20%,78%{opacity:1}}
 .proof{width:min(92vw,990px);display:grid;grid-template-columns:minmax(0,1.6fr) minmax(265px,1fr);gap:clamp(16px,3vw,36px);align-items:center}
 .print{padding:9px;background:#fff2cf;box-shadow:0 6px 20px #0714156b;transform:rotate(-1.5deg)}

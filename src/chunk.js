@@ -1,3 +1,5 @@
+import { creekDistance, creekWidth } from './terrain.js';
+import { hasWater } from './habitats.js';
 // A chunk is a deterministic patch of forest at integer coords (cx, cz).
 // Given (cx, cz, worldSeed), we always produce the same set of trees —
 // regenerating after the player loops back is free.
@@ -90,12 +92,12 @@ function targetForChunk(cx, cz, worldSeed) {
 // The grove noise is mapped through a WEIGHTED cumulative of the species, so a
 // heavier species (more weight) claims a larger share of the noise range → more
 // and bigger groves of it. Spatial coherence (same spot → same species) is kept.
-function zoneSpecies(x, z, worldSeed, keys) {
+function zoneSpecies(x, z, worldSeed, keys, weights) {
   const n = valueNoise(x / CONFIG.groveZone, z / CONFIG.groveZone, worldSeed ^ 0x5be3d0);
   let total = 0;
-  for (const k of keys) total += CONFIG.speciesWeight[k] ?? 1;
+  for (const k of keys) total += weights[k] ?? 1;
   let r = n * total;
-  for (const k of keys) { r -= CONFIG.speciesWeight[k] ?? 1; if (r <= 0) return k; }
+  for (const k of keys) { r -= weights[k] ?? 1; if (r <= 0) return k; }
   return keys[keys.length - 1];
 }
 
@@ -125,11 +127,11 @@ function categorize(templates) {
 }
 
 // Pick a species key weighted by CONFIG.speciesWeight (used for off-grove trees).
-function pickSpeciesKey(rng, keys) {
+function pickSpeciesKey(rng, keys, weights) {
   let total = 0;
-  for (const k of keys) total += CONFIG.speciesWeight[k] ?? 1;
+  for (const k of keys) total += weights[k] ?? 1;
   let r = rng() * total;
-  for (const k of keys) { r -= CONFIG.speciesWeight[k] ?? 1; if (r <= 0) return k; }
+  for (const k of keys) { r -= weights[k] ?? 1; if (r <= 0) return k; }
   return keys[keys.length - 1];
 }
 
@@ -142,10 +144,14 @@ function pickFrom(rng, templates, idxList) {
   return idxList[idxList.length - 1];
 }
 
-export function generateChunk(cx, cz, worldSeed, templates) {
+export function generateChunk(cx, cz, worldSeed, templates, site) {
   const rng = mulberry32(hashCoords(cx, cz, worldSeed));
   const cats = categorize(templates);
-  const target = targetForChunk(cx, cz, worldSeed);   // density varies per zone
+  const weights={};
+  for(const key of cats.speciesKeys)
+    weights[key]=(CONFIG.speciesWeight[key]??1)*(site?.weights[key]??1);
+  const bushes=CONFIG.bushChance*(site?.bush??1);
+  const target = Math.round(targetForChunk(cx, cz, worldSeed)*(site?.density??1));   // density varies per zone
   const trees = [];
   const baseX = cx * CHUNK_SIZE;
   const baseZ = cz * CHUNK_SIZE;
@@ -158,14 +164,14 @@ export function generateChunk(cx, cz, worldSeed, templates) {
     // Choose what to plant: bush / trellis / a tree of the zone's grove species.
     const roll = rng();
     let templateIdx;
-    if (cats.bushes.length && roll < CONFIG.bushChance) {
+    if (cats.bushes.length && roll < bushes) {
       templateIdx = cats.bushes[Math.floor(rng() * cats.bushes.length)];
-    } else if (cats.trellis.length && roll < CONFIG.bushChance + CONFIG.trellisChance) {
+    } else if (cats.trellis.length && roll < bushes + CONFIG.trellisChance) {
       templateIdx = cats.trellis[Math.floor(rng() * cats.trellis.length)];
     } else {
-      let sp = zoneSpecies(x, z, worldSeed, cats.speciesKeys);
+      let sp = zoneSpecies(x, z, worldSeed, cats.speciesKeys, weights);
       if (rng() < CONFIG.offSpecies) {                 // soften grove edges
-        sp = pickSpeciesKey(rng, cats.speciesKeys);    // weighted toward heavier species
+        sp = pickSpeciesKey(rng, cats.speciesKeys, weights);    // weighted toward heavier species
       }
       templateIdx = pickFrom(rng, templates, cats.species[sp]);
     }
@@ -196,6 +202,7 @@ export function generateChunk(cx, cz, worldSeed, templates) {
     // Keep the first vista open. Consume the same random stream in every tier.
     if(Math.hypot(x,z)<3.15+tpl.trunkRadius*scale ||
        (z<0 && z>-12 && Math.abs(x)<(isTree?3.6:2.9)+tpl.trunkRadius*scale)) continue;
+    if(hasWater(site) && creekDistance(x,z)<creekWidth(x)+tpl.trunkRadius*scale+.32)continue;
     trees.push({
       x, z,
       templateIdx,

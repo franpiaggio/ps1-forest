@@ -10,13 +10,14 @@ import { buildGrass }            from './grass.js';
 import { buildFilm } from './film.js';
 import { buildDust }             from './dust.js';
 import { enableGyro, disableGyro }  from './gyro.js';
-import { clearWind, updateWind }            from './wind.js';
+import { clearWind, updateWind, wind }            from './wind.js';
 
 
 import { buildInspector }        from './inspector.js';
 import { buildMobilePlayer } from './mobile-controls.js';
 
 import { applySeasonToLeaf, setSeason, buildSeasonParticles } from './seasons.js';
+import { habitats } from './habitats.js';
 import { buildWoodland } from './woodland.js';
 import { $, mobile as MOBILE, debug, help, randomSeed } from './menu.js';
 import { applyVertexSnap, makeNearest, ps1Uniforms } from './ps1.js';
@@ -172,13 +173,19 @@ export async function boot(preset,mode,session){
   // Patch the leaf materials (pines = evergreen) before compile, build the
   // falling-particle system, then apply the chosen season to everything.
   for (const t of templates) applySeasonToLeaf(t.leafMat, t.id.startsWith('pine'));
-  const seasonFx = buildSeasonParticles(scene, { count: preset.dustCount > 0 ? 450 : 250 });
+  const seasonFx = buildSeasonParticles(scene, { count: preset.dustCount > 0 ? 680 : 365 });
   // PS1: pull lights down so the LINEAR clamp doesn't blow highlights out. Called
   // after every setSeason (which resets intensities to the season's values).
   const PS1_SUN = 0.76, PS1_HEMI = 1.08;
   const ps1Exposure = () => { env.sun.intensity *= PS1_SUN; env.hemi.intensity *= PS1_HEMI; };
+  let currentSeason=chosenSeason;
   function changeSeason(name){
-    setSeason(name,{grass,env,particles:seasonFx});
+    currentSeason=name;
+    const site=habitats[name];
+    const palette=setSeason(name,{grass,env,particles:seasonFx});
+    shafts.setLight(palette.sunGlow,site.shafts);
+    wind.strength.setScalar(site.breeze*5.2).setY(0);
+    world.setHabitat(site);
     woodland.setSeason(name);ps1Exposure();
     renderer.shadowMap.needsUpdate=true;
   }
@@ -226,6 +233,15 @@ export async function boot(preset,mode,session){
   const explorer=WALKS?(MOBILE?buildMobilePlayer(camera):buildPlayer(camera,renderer.domElement,scene))
     :buildDemo(camera,scene,env.sunDir);
   activeCleanups.push(()=>explorer.dispose());
+  // The new site has a different trailhead. Only move while the card covers
+  // the screen in photo mode. Clear held movement and stale zoom/crouch.
+  function arrive(name){
+    explorer.arrive?.({verano:-.135,otono:-.172,invierno:-.22,primavera:-.156}[name]);
+    camera.fov=72;
+    camera.updateProjectionMatrix();
+  }
+  if(WALKS)arrive(chosenSeason);
+  function visit(name){changeSeason(name);arrive(name);}
   const canvas=renderer.domElement;
   let hunt=null,paused=false,ready=false,drag=null;
   function lock(){
@@ -250,6 +266,7 @@ export async function boot(preset,mode,session){
     <div class="controls-help">${PHOTO?help:WALKS?(MOBILE?'Left stick to move · Drag to look':'WASD move · Shift run · Arrows look · R randomize'):'Hands-free flight · R randomize'}</div>
     <div class="row"><button class="ambient">Forest sound</button><button class="music">Music</button></div>
     ${MOBILE?'<button class="gyro">Gyroscope</button>':''}
+    ${mode==='free'?'<button class="next-season">Next season</button>':''}
     <button class="exit">Main menu</button><small class="notice"></small>`;
   document.body.append(toolbar,panel);
   activeCleanups.push(()=>{toolbar.remove();panel.remove();});
@@ -284,6 +301,15 @@ export async function boot(preset,mode,session){
   toolbar.querySelector('.pause-btn').onclick=pause;
   if(!PHOTO)toolbar.querySelector('.reroll').onclick=randomizeForest;
   select('.resume').onclick=resume;
+  if(mode==='free'){
+    const next=select('.next-season');
+    const following=()=>SEASON_KEYS[(SEASON_KEYS.indexOf(currentSeason)+1)%4];
+    next.onclick=()=>{visit(following());resume();};
+    panel.addEventListener('beforetoggle',()=>{
+      const names={verano:'Summer',otono:'Autumn',invierno:'Winter',primavera:'Spring'};
+      next.textContent='Next season · '+names[following()];
+    });
+  }
   panel.oncancel=e=>{e.preventDefault();resume();};
   select('.exit').onclick=()=>{
     if(hunt?.frames && !select('.exit').dataset.warn){
@@ -324,7 +350,7 @@ export async function boot(preset,mode,session){
   }
   if(PHOTO){
     hunt=buildPhotoHunt({camera,renderer,world,templates,woodland,mobile:MOBILE,sunDir:env.sunDir,
-      startSeason:chosenSeason,renderDistance:preset.fogFar,onSeason:changeSeason,
+      startSeason:chosenSeason,renderDistance:preset.fogFar,onSeason:visit,
       onExit:what=>returnToMenu(what==='again'),lock,unlock,paused:()=>paused||!ready});
     activeCleanups.push(()=>hunt.dispose());
   }

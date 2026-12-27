@@ -106,5 +106,10 @@ export function buildMobilePlayer(camera) {
 
 
   function dispose() { root.remove();disableGyro(); }
-  return { update, dispose, setGyro, reset, isAuto:false };
+  function arrive(angle){
+    reset();yaw=0;pitch=angle;
+    camera.position.set(0,terrainHeight(0,0)+EYE_HEIGHT,0);
+    camera.rotation.set(pitch,0,0,'YXZ');
+  }
+  return { update, dispose, setGyro, reset, arrive, isAuto:false };
 }

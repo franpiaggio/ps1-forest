@@ -1,5 +1,5 @@
 import * as THREE from 'three';
-import {terrainHeight} from './terrain.js';
+import {terrainHeight,creekDistance,creekWidth} from './terrain.js';
 
 export const seasons=['verano','otono','invierno','primavera'];
 export const names={verano:'Summer',otono:'Autumn',invierno:'Winter',primavera:'Spring'};
@@ -67,7 +67,7 @@ export function meter({camera,world,templates,sunDir,woodland,renderDistance},se
   }
   const focal=clear.find(p=>p.d<3 && Math.abs(p.x)<p.width+.16);
   if(focal){hero=focal;best=Math.max(.69,best);}
-  let mainX=hero?.x;
+  let mainX=hero?.x, wildlife=null;
   const inShot=(p,y)=>{
     v.copy(p).setY(p.y+y).project(camera);
     return v.z<=1&&v.z>=-1&&Math.abs(v.x)<.89&&Math.abs(v.y)<.87;
@@ -83,37 +83,55 @@ export function meter({camera,world,templates,sunDir,woodland,renderDistance},se
   };
   if(woodland){
     const animal=woodland.subject;
-    if(check(animal,Math.min(renderDistance*.81,24))){
+    if(animal && animal.active!==false && check(animal,Math.min(renderDistance*.81,24))){
       mainX=v.x;best=Math.max(best,.98-Math.abs(v.y)*.35);
-      add('Stag',175);
-      if(animal.grazing&&Math.abs(v.x)<.62)add('Grazing',185);
-      if(eye.distanceTo(animal.position)*tan<4.2&&Math.abs(v.x)<.56)add('Wildlife portrait',195);
+      wildlife={position:animal.position.clone(),action:animal.action};
+      add(animal.label||'Stag',195);
+      const frameHeight=eye.distanceTo(animal.position)*tan;
+      if(animal.action&&Math.abs(v.x)<.62&&Math.abs(v.y)<.58)add(animal.action,animal.action==='In stride'?75:215);
+      if(frameHeight<3.7*animal.height&&Math.abs(v.x)<.56&&Math.abs(v.y)<.55)add('Wildlife portrait',195);
     }
-    if(woodland.butterflies?.some(b=>b.active && check(b,2.7/tan)&&Math.abs(v.x)<.66&&Math.abs(v.y)<.68)){
+    if(woodland.butterflies?.some(b=>b.active && check(b,1.8/tan)&&Math.abs(v.x)<.49&&Math.abs(v.y)<.47)){
       mainX=v.x;best=Math.max(.86,best);add('Butterfly',285);
     }
-    let closest=null,limit=3.6/tan;
+    // Prefer an intentional foreground detail to a closer one at the edge.
+    let closest=null,weight=0;
     for(const p of woodland.targets){
-      if(check(p,limit)){
-        limit=eye.distanceTo(p.position);
-        closest={kind:p.kind,x:v.x};
-      }
+      if(!check(p,3.6/tan))continue;
+      const fit=1-1.9*(v.x*v.x+v.y*v.y);
+      if(fit<.44||fit<=weight)continue;
+      weight=fit;
+      closest={x:v.x,label:p.label};
     }
     if(closest){
-      const weight=Math.max(.32,1-closest.x**2);
-      add(closest.kind==='mushrooms'?'Mushroom patch':'Wildflowers',Math.round(210*weight));
+      add(closest.label||'Wildflowers',Math.round(220*weight));
       if(tags.length===1)mainX=closest.x;
       best=Math.max(best,.78);
     }
   }
   if(hero&&hero.span>1.05&&hero.d<7)add('Close-up',140);
+  // The creek sits at y=.12. A shore barely visible along the bottom of
+  // the shot should not count, nor should a stream behind a trunk or hill.
+  if((season==='verano'||season==='invierno')&&dir.y<-.08){
+    const d=(.12-eye.y)/dir.y;
+    const p=dir.clone().multiplyScalar(d).add(eye);
+    if(d>0 && creekDistance(p.x,p.z)<creekWidth(p.x) && check({position:p,height:0},renderDistance*.72)){
+      add(season==='verano'?'Rippling creek':'Blue ice',180);
+      best=Math.max(best,.7);
+    }
+  }
+  if(season==='invierno'&&pitch>24&&dir.z<0){
+    const p=dir.x/(.38+dir.y),q=dir.z/(.38+dir.y);
+    if(q> -1.14&&q<-.26&&Math.abs(p)<1.48&&!blocked(Infinity,0,0))add('Northern lights',235);
+  }
   if(focal&&Math.abs(pitch)<24)add('Bark',130);
-  if(pitch>32 && clear.some(p=>p.span>.7))add('Canopy',200);
+  if(pitch>32 && clear.some(p=>p.span>.7))
+    add(season==='invierno'?'Winter crowns':season==='primavera'?'Blossom canopy':'Canopy',200);
   else if(pitch>45)add('Open sky',135);
   if(pitch< -22&&(bushes.length||tags.length))add('Undergrowth',120);
   if(eye.y-terrainHeight(eye.x,eye.z)<1.1&&(hero||tags.length))add('Ground level',110);
   const sun=sunDir.clone().multiplyScalar(120).add(eye).project(camera);
-  if(sun.z<1&&sun.z>0&&Math.abs(sun.x)<.53&&Math.abs(sun.y)<.47&&!blocked(Infinity,sun.x,sun.y))add('Into the sun',210);
+  if(sun.z<1&&sun.z>0&&Math.abs(sun.x)<.53&&Math.abs(sun.y)<.47&&!blocked(Infinity,sun.x,sun.y))add(season==='invierno'?'Moonlight':'Into the sun',210);
   else if(dir.dot(sunDir)>.87&&pitch>4&&clear.length)add('Backlight',140);
   if(clear.length>=6&&hero?.span<.65)add('Treeline',145);
   if(clear.filter(p=>p.d>renderDistance*.6).length>=2&&hero?.span<1.2)add('Mist',90);
@@ -122,7 +140,7 @@ export function meter({camera,world,templates,sunDir,woodland,renderDistance},se
   const grove=Object.keys(counts).sort((a,b)=>counts[b]-counts[a])[0];
   if(counts[grove]>=3)add(grove[0].toUpperCase()+grove.slice(1)+' grove',140);
   if(Object.keys(counts).length>=3)add('Mixed woods',100);
-  if(clear.some(p=>p.t.giant))add('Ancient tree',235);
+  if(clear.some(p=>p.t.giant&&Math.abs(p.x)<.48&&p.d<renderDistance*.66))add('Ancient tree',235);
   if(bushes.length>=2&&hero?.d<12)add('Understory',75);
   if(!hero&&!tags.length&&!bushes.length)return {ok:false};
   if(pitch> -12&&season!=='verano')add({otono:'Falling leaves',invierno:'Snowfall',primavera:'Petals'}[season],80);
@@ -132,8 +150,14 @@ export function meter({camera,world,templates,sunDir,woodland,renderDistance},se
     else if(x<.075)add('Dead centre',60);
   }
   if(best>0||bushes.length)add('Composition',Math.round(310*(best||.42)));
-  const pose={x:eye.x,y:eye.y,z:eye.z,fov:camera.fov,dir};
-  const duplicate=album.some(a=>a.pose.dir.dot(dir)>.992 && Math.abs(a.pose.fov-camera.fov)<5 &&
-    Math.hypot(a.pose.x-eye.x,a.pose.z-eye.z,a.pose.y-eye.y)<.92);
+  const pose={x:eye.x,y:eye.y,z:eye.z,fov:camera.fov,dir,wildlife};
+  const duplicate=album.some(a=>{
+    if(a.season&&a.season!==season)return false;
+    const previous=a.pose.wildlife;
+    if(wildlife&&(!previous||previous.position.distanceTo(wildlife.position)>1.6||
+        (wildlife.action&&wildlife.action!==previous.action)))return false;
+    return a.pose.dir.dot(dir)>.992&&Math.abs(a.pose.fov-camera.fov)<5&&
+      Math.hypot(a.pose.x-eye.x,a.pose.z-eye.z,a.pose.y-eye.y)<.92;
+  });
   return {...score(tags,seen,duplicate),pose};
 }

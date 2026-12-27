@@ -89,11 +89,19 @@ export function buildSunShafts(scene, sunDir, {
     }
   }
 
+  function setLight(tint,opacity){
+    up.copy(sunDir);
+    sunAz.set(sunDir.x,0,sunDir.z).normalize();
+    nA.set(-sunAz.z,0,sunAz.x);
+    nB.crossVectors(up,nA).normalize();
+    for(const shaft of shafts)shaft.mat.color.set(tint);
+    setOpacity(opacity);
+  }
   function setOpacity(v) { baseOpacity = v; }
   function dispose() {
     for (const s of shafts) { scene.remove(s.a); scene.remove(s.b); s.mat.dispose(); }
     geo.dispose(); baseMat.dispose(); tex.dispose();
   }
 
-  return { update, setOpacity, dispose };
+  return { update, setOpacity, setLight, dispose };
 }

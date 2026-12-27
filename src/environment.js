@@ -1,3 +1,4 @@
+import { riverSurface, nightSky } from './weather.js';
 import * as THREE from 'three';
 import { TERRAIN_GLSL } from './terrain.js';
 
@@ -168,6 +169,8 @@ function makeSnowTexture(size = 512) {
 // shadow map. Disabling shadows would disable the godrays entirely. Tier only
 // scales the map size and whether the ground receives shadow on its surface.
 export function buildEnvironment(scene, renderer, preset) {
+  const sunDir=SUN_DIR.clone();
+  const site={value:0},flow={value:0};
   scene.background = HORIZON.clone();
   scene.fog = new THREE.Fog(SKY, preset.fogNear, preset.fogFar);
 
@@ -184,7 +187,8 @@ export function buildEnvironment(scene, renderer, preset) {
       uHorizon: { value: HORIZON },
       uZenith:  { value: ZENITH },
       uSunGlow: { value: SUN_GLOW },
-      uSunDir:  { value: SUN_DIR.clone() },
+      uSunDir:  { value: sunDir },
+      uSite: site,
       uTime:    { value: 0 },
       uCloud:   { value: 0.5 },   // coverage 0..1
     },
@@ -198,7 +202,7 @@ export function buildEnvironment(scene, renderer, preset) {
     fragmentShader: /* glsl */`
       varying vec3 vDir;
       uniform vec3 uHorizon, uZenith, uSunGlow, uSunDir;
-      uniform float uTime, uCloud;
+      uniform float uTime, uCloud, uSite;
 
       float hash21(vec2 p){ p = fract(p * vec2(123.34, 456.21)); p += dot(p, p + 45.32); return fract(p.x * p.y); }
       float vnoise(vec2 p){
@@ -212,6 +216,7 @@ export function buildEnvironment(scene, renderer, preset) {
       float bayer2(vec2 a){ a = floor(a); return fract(a.x / 2.0 + a.y * a.y * 0.75); }
       float bayer4(vec2 a){ return bayer2(0.5 * a) * 0.25 + bayer2(a); }
 
+      ${nightSky}
       void main() {
         vec3 vd = normalize(vDir);
         float up = clamp(vd.y, 0.0, 1.0);
@@ -230,7 +235,8 @@ export function buildEnvironment(scene, renderer, preset) {
 
         col = mix(col, uSunGlow, clamp(glow, 0.0, 0.85) * (1.0 - up * 0.5));
         col = mix(col, cloudCol, cloud * 0.85);
-        col = mix(col,vec3(1.,.96,.72),smoothstep(.9988,.99935,s));
+        if(uSite==3.) col=winterSky(col,vd,s);
+        else col = mix(col,vec3(1.,.96,.72),smoothstep(.9985,.9991,s));
         // Pre-dither by ~1 quantisation step so the global 56-level quantiser
         // doesn't band the smooth sky into contour rings.
         col += (bayer4(gl_FragCoord.xy) - 0.5) * (1.0 / 56.0);
@@ -287,6 +293,8 @@ export function buildEnvironment(scene, renderer, preset) {
     shader.uniforms.uGroundUvScale = { value: 0.1 };  // 1 texture tile per 10 m
     shader.uniforms.uSnowTex = { value: snowMap };
     shader.uniforms.uSnow = groundMat.userData.uSnow;
+    shader.uniforms.uSite=site;
+    shader.uniforms.uFlow=flow;
     // ── vertex: displace by the terrain height, normal from the height field ──
     shader.vertexShader = TERRAIN_GLSL + 'varying vec2 vWXZ;\n' + shader.vertexShader;
     shader.vertexShader = shader.vertexShader.replace(
@@ -305,12 +313,12 @@ export function buildEnvironment(scene, renderer, preset) {
     // ── fragment: world-anchored texture UV so it doesn't swim as the tile moves.
     // In winter mix toward the snow blanket (tiled larger, ×0.5, so it reads as a
     // smooth sheet rather than busy noise). ──
-    shader.fragmentShader = 'uniform float uGroundUvScale;\nuniform float uSnow;\nuniform sampler2D uSnowTex;\nvarying vec2 vWXZ;\n' + shader.fragmentShader;
+    shader.fragmentShader = TERRAIN_GLSL+'uniform float uSite, uFlow, uGroundUvScale;\nuniform float uSnow;\nuniform sampler2D uSnowTex;\nvarying vec2 vWXZ;\n' + riverSurface + shader.fragmentShader;
     shader.fragmentShader = shader.fragmentShader.replace(
       '#include <map_fragment>',
       `vec3 _grnd = texture2D(map, vWXZ * uGroundUvScale).rgb;
        vec3 _snow = texture2D(uSnowTex, vWXZ * uGroundUvScale * 0.5).rgb;
-       diffuseColor.rgb *= mix(_grnd, _snow, uSnow);`
+       diffuseColor.rgb *= surface(mix(_grnd,_snow,uSnow),vWXZ,normalize(vViewPosition));`
     );
   };
 
@@ -321,7 +329,7 @@ export function buildEnvironment(scene, renderer, preset) {
   ground.castShadow = false;
   scene.add(ground);
 
-  const offset = SUN_DIR.clone().multiplyScalar(40);
+  const offset = sunDir.clone().multiplyScalar(40);
   function updateSun(playerPos) {
     // Snap the light's footprint, keeping cached shadows aligned between updates.
     const target=sun.target.position;
@@ -341,7 +349,14 @@ export function buildEnvironment(scene, renderer, preset) {
   }
 
   // Re-tint the whole atmosphere for a season (sky dome, fog, sun, hemisphere).
-  function setPalette(s) {
+  function setPalette(s, habitat) {
+    if(habitat){
+      site.value=habitat.ground;
+      sunDir.fromArray(habitat.sun).normalize();
+      skyMat.uniforms.uCloud.value=habitat.cloud;
+      offset.copy(sunDir).multiplyScalar(40);
+      sun.position.copy(sun.target.position).add(offset);
+    }
     if (s.horizon) { skyMat.uniforms.uHorizon.value.set(s.horizon); scene.fog.color.set(s.horizon); if (scene.background?.set) scene.background.set(s.horizon); }
     if (s.zenith)  skyMat.uniforms.uZenith.value.set(s.zenith);
     if (s.sunGlow) skyMat.uniforms.uSunGlow.value.set(s.sunGlow);
@@ -353,8 +368,8 @@ export function buildEnvironment(scene, renderer, preset) {
     groundMat.userData.uSnow.value = s.snow ? 1 : 0;   // winter → snow blanket
   }
 
-  function setTime(t) { skyMat.uniforms.uTime.value = t; }
+  function setTime(t) { flow.value=t; skyMat.uniforms.uTime.value = t; }
   function setCloud(v) { skyMat.uniforms.uCloud.value = v; }
 
-  return { sun, hemi, ground, skydome, updateSun, setPalette, setTime, setCloud, skyColor: SKY, sunDir: SUN_DIR };
+  return { sun, hemi, ground, skydome, updateSun, setPalette, setTime, setCloud, skyColor: SKY, sunDir };
 }

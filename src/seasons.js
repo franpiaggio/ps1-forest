@@ -1,3 +1,4 @@
+import { habitats } from './habitats.js';
 // Seasons. Recolours the canopy (per-leaf, luminance-preserving, with intra-tree
 // variation), the grass, the ground tint, the sky/fog/sun palette, and swaps the
 // falling particles (autumn leaves / winter snow / spring petals). Evergreens
@@ -12,45 +13,38 @@ const ATLAS_GRID = 4;   // 4×4 = 16 leaf variants
 
 export const SEASONS = {
   verano: {
-    label: 'Summer',
-    leafA: '#6f9a45', leafB: '#557f36', leafMix: 0.30,
-    grass: { base: '#3b4d25', tip1: '#a6cf7e', tip2: '#5a7d36' },
-    ground: '#ffffff',
-    horizon: '#acb9c0', zenith: '#586a78', sunGlow: '#ffe1ad',
-    sun: '#ffe2b8', sunInt: 1.7, hemiSky: '#d2e5ff', hemiGround: '#3a2a18', hemiInt: 0.78,
-    particle: 'none',
+    label:'Summer', leafA:'#89bf37',leafB:'#176340',leafMix:.62,
+    grass:{base:'#314e22',tip1:'#c8e85d',tip2:'#409d3a'},ground:'#fffbd7',
+    horizon:'#a6d9d7',zenith:'#1773ae',sunGlow:'#ffe39a',
+    sun:'#ffe7ae',sunInt:2.44,hemiSky:'#dcf8ff',hemiGround:'#4a381a',hemiInt:1.08,
+    particle:'none',
   },
   otono: {
-    label: 'Autumn',
-    leafA: '#cf8324', leafB: '#9e2f16', leafMix: 0.88,
-    grass: { base: '#52471f', tip1: '#caa85a', tip2: '#7a5e2a' },
-    ground: '#c8a36c',
-    horizon: '#c9bfa6', zenith: '#6e6a64', sunGlow: '#ffcf85',
-    sun: '#ffcf95', sunInt: 1.7, hemiSky: '#e6dcc4', hemiGround: '#3a2a14', hemiInt: 0.82,
-    particle: 'leaves',
+    label:'Autumn',leafA:'#ffbc16',leafB:'#c02111',leafMix:.98,
+    grass:{base:'#722512',tip1:'#ffb533',tip2:'#b94814'},ground:'#ffffff',
+    horizon:'#ffb365',zenith:'#7c486b',sunGlow:'#ffb647',
+    sun:'#ffac55',sunInt:2.85,hemiSky:'#ffe4cc',hemiGround:'#9f573b',hemiInt:1.15,
+    particle:'leaves',
   },
   invierno: {
-    label: 'Winter',
-    leafA: '#d3dce2', leafB: '#9fae9a', leafMix: 0.9,
-    grass: { base: '#8a96a0', tip1: '#dfe6ea', tip2: '#aeb9c0' },
-    ground: '#ffffff', snow: true,
-    horizon: '#cbd6dd', zenith: '#71808c', sunGlow: '#e3edf5',
-    sun: '#e3edf6', sunInt: 1.35, hemiSky: '#dde8f2', hemiGround: '#2a3038', hemiInt: 0.92,
-    particle: 'snow',
+    label:'Winter',leafA:'#effbff',leafB:'#85c2ed',leafMix:.95,
+    grass:{base:'#7393ae',tip1:'#e9f8ff',tip2:'#bacde0'},ground:'#c4e9ff',snow:true,
+    horizon:'#6282ac',zenith:'#131c4b',sunGlow:'#7b99cb',
+    sun:'#c9ebff',sunInt:1.48,hemiSky:'#b6d2ff',hemiGround:'#889be5',hemiInt:1.31,
+    particle:'snow',
   },
   primavera: {
-    label: 'Spring',
-    leafA: '#86ba4c', leafB: '#b6d98a', leafMix: 0.5,
-    grass: { base: '#42612a', tip1: '#bfe08a', tip2: '#6aa03e' },
-    ground: '#ffffff',
-    horizon: '#bdd0c7', zenith: '#5f7a82', sunGlow: '#ffeec0',
-    sun: '#fff0d2', sunInt: 1.65, hemiSky: '#d8ecdf', hemiGround: '#33301a', hemiInt: 0.84,
-    particle: 'petals',
+    label:'Spring',leafA:'#fff4e8',leafB:'#ff76af',leafMix:.93,
+    grass:{base:'#338955',tip1:'#daf887',tip2:'#4cbb74'},ground:'#e5ffdf',
+    horizon:'#ffdbde',zenith:'#69b1dc',sunGlow:'#fff0db',
+    sun:'#fff5dc',sunInt:2.0,hemiSky:'#ffefff',hemiGround:'#806796',hemiInt:1.28,
+    particle:'petals',
   },
 };
 
 // Shared leaf uniforms — one set drives every leaf material at once.
 export const seasonLeafUniforms = {
+  uSite: { value: 0 },
   uSeasonLeafA: { value: new THREE.Color('#6f9a45') },
   uSeasonLeafB: { value: new THREE.Color('#557f36') },
   uSeasonMix:   { value: 0.30 },
@@ -68,6 +62,7 @@ export function applySeasonToLeaf(mat, evergreen = false) {
   mat.onBeforeCompile = (shader, renderer) => {
     if (typeof prev === 'function') prev(shader, renderer);
     Object.assign(shader.uniforms, {
+      uSite: seasonLeafUniforms.uSite,
       uSeasonLeafA: seasonLeafUniforms.uSeasonLeafA,
       uSeasonLeafB: seasonLeafUniforms.uSeasonLeafB,
       uSeasonMix:   seasonLeafUniforms.uSeasonMix,
@@ -79,7 +74,7 @@ export function applySeasonToLeaf(mat, evergreen = false) {
       'void main() {\n  vSeasonVar = fract(sin(dot(instanceMatrix[3].xz, vec2(12.9898, 78.233))) * 43758.5453);'
     );
     shader.fragmentShader =
-      'uniform vec3 uSeasonLeafA; uniform vec3 uSeasonLeafB; uniform float uSeasonMix; uniform float uEvergreen; varying float vSeasonVar;\n'
+      'uniform float uSite; uniform vec3 uSeasonLeafA; uniform vec3 uSeasonLeafB; uniform float uSeasonMix; uniform float uEvergreen; varying float vSeasonVar;\n'
       + shader.fragmentShader;
     shader.fragmentShader = shader.fragmentShader.replace(
       '#include <map_fragment>',
@@ -88,7 +83,14 @@ export function applySeasonToLeaf(mat, evergreen = false) {
         float _l = dot(diffuseColor.rgb, vec3(0.299, 0.587, 0.114));
         vec3 _s = mix(uSeasonLeafA, uSeasonLeafB, vSeasonVar);
         float _m = uSeasonMix * (1.0 - uEvergreen * 0.78);
-        diffuseColor.rgb = mix(diffuseColor.rgb, _s * (0.35 + 0.9 * _l), _m);
+        if (uSite==4. && vSeasonVar<.30) _s=vec3(.23,.62,.09);
+        if (uSite==3.) {
+          // Patches of snow on the upper part of a conifer spray.
+          float cap=smoothstep(.33,.5,vMapUv.y + .41*_l + .18*vSeasonVar);
+          diffuseColor.rgb=mix(vec3(.012,.065,.086),vec3(.75,.89,1.)*(.69+_l),cap);
+        } else {
+          diffuseColor.rgb=mix(diffuseColor.rgb,_s*(.59+1.34*_l),_m);
+        }
       }`
     );
     mat.userData.shader = shader;
@@ -99,17 +101,22 @@ export function applySeasonToLeaf(mat, evergreen = false) {
 // Apply a season everywhere. env exposes setPalette; grass exposes uniforms.
 export function setSeason(name, { grass, env, particles } = {}) {
   const s = SEASONS[name] || SEASONS.verano;
+  const site=habitats[name]||habitats.verano;
+  seasonLeafUniforms.uSite.value=site.ground;
   seasonLeafUniforms.uSeasonLeafA.value.set(s.leafA);
   seasonLeafUniforms.uSeasonLeafB.value.set(s.leafB);
   seasonLeafUniforms.uSeasonMix.value = s.leafMix;
   if (grass?.uniforms) {
+    grass.uniforms.uMeadowHeight.value=site.height;
+    grass.uniforms.uWindAmp.value=site.breeze;
+    grass.uniforms.uSite.value=site.ground;
     grass.uniforms.uBaseColor.value.set(s.grass.base);
     grass.uniforms.uTipColor1.value.set(s.grass.tip1);
     grass.uniforms.uTipColor2.value.set(s.grass.tip2);
     if (grass.uniforms.uTintVar) grass.uniforms.uTintVar.value = s.snow ? 0.15 : 1.0;
   }
   if (env?.ground) env.ground.material.color.set(s.ground);
-  if (env?.setPalette) env.setPalette(s);
+  if (env?.setPalette) env.setPalette(s,site);
   if (particles?.setType) particles.setType(s.particle);
   return s;
 }
@@ -117,9 +124,9 @@ export function setSeason(name, { grass, env, particles } = {}) {
 // ── Falling particles (leaves / snow / petals) — GPU-driven, follows camera ──
 const PARTICLE_TYPES = {
   none:   { visible: false },
-  snow:   { frac: 0.62, fall: 3.5, size: 1.5, sway: 0.6, opacity: 0.9,  tex: false, a: '#eef4f8', b: '#dfe8ef' },
-  leaves: { frac: 0.016, fall: 2.6, size: 5.5, sway: 2.0, opacity: 1.0,  tex: true,  a: '#ffffff', b: '#ffffff' },
-  petals: { frac: 0.26, fall: 2.2, size: 1.7, sway: 1.5, opacity: 0.85, tex: false, a: '#f1bcd2', b: '#e89ec0' },
+  snow:   { frac: 0.95, fall: 1.52, size: 1.04, sway: 0.6, opacity: 0.9,  tex: false, a: '#eef4f8', b: '#dfe8ef' },
+  leaves: { frac: 0.18, fall: 1.83, size: 4.35, sway: 1.6, opacity: 1.0,  tex: true,  a: '#ffffff', b: '#ffffff' },
+  petals: { frac: 0.62, fall: 1.15, size: 1.63, sway: 1.5, opacity: 0.85, tex: false, a: '#f1bcd2', b: '#e89ec0' },
 };
 
 const P_VERT = /* glsl */ `
@@ -170,7 +177,7 @@ const P_VERT = /* glsl */ `
     vR = aSeed.x;
     vec4 mv = viewMatrix * vec4(wp, 1.0);
     gl_Position = projectionMatrix * mv;
-    gl_PointSize = uSize * (60.0 / max(-mv.z, 1.0)) * (uHeightPx / 1000.0);
+    gl_PointSize = min(13.+uUseTex*18.,uSize * (48.0 / max(-mv.z, 1.5)) * (uHeightPx / 1000.0));
   }
 `;
 const P_FRAG = /* glsl */ `
@@ -190,8 +197,13 @@ const P_FRAG = /* glsl */ `
       vec2 uv = (vCell + pc) / uAtlas;     // texture is flipY=false → top-down match
       vec4 tx = texture2D(uTex, uv);
       if (tx.a < 0.4) discard;
-      gl_FragColor = vec4(tx.rgb, tx.a * uOpacity);
+      gl_FragColor = vec4(mix(tx.rgb,vec3(1.,.15+.38*vR,.01),.52), tx.a * uOpacity);
     } else {
+      if (uColorA.b > uColorA.g) {
+        float c=cos(vRot),s=sin(vRot);
+        pc=mat2(c,-s,s,c)*pc;
+        pc.x*=1.32+.64*sin(vRot*3.);
+      }
       if (length(pc) > 0.5) discard;
       float a = (1.0 - smoothstep(0.2, 0.5, length(pc))) * uOpacity;
       gl_FragColor = vec4(mix(uColorA, uColorB, vR), a);
@@ -240,6 +252,7 @@ export function buildSeasonParticles(scene, { count = 500 } = {}) {
   let currentType = 'none';
   function setType(type) {
     currentType = type;
+    nextCheck=0;
     if(type==='leaves'&&!atlas)loadAtlas();
     const t = PARTICLE_TYPES[type] || PARTICLE_TYPES.none;
     if (!t.visible && t.visible !== undefined && type === 'none') { points.visible = false; return; }
